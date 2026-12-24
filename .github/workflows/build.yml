@@ -12,7 +12,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: build
+  group: build-${{ inputs.defconfig }}
   cancel-in-progress: false
 
 jobs:
@@ -92,7 +92,7 @@ jobs:
             echo
             echo "## target"
             grep -E '^CONFIG_TARGET_(BOARD|SUBTARGET|ARCH_PACKAGES)=' .config
-            sed -n 's/^CONFIG_TARGET_DEVICE_[^=]*_DEVICE_\(.*\)=y$/  device: \1/p' .config
+            sed -n -E 's/^CONFIG_TARGET_[a-z0-9]+_[a-z0-9]+_DEVICE_(.*)=y$/  device: \1/p' .config
             echo
             echo "## git metadata in the build tree"
             ls -d .git 2>&1
