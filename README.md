@@ -12,8 +12,8 @@ OpenWrt-based firmware for the **NRadio C2000** series of routers, built on
 
 | Model | SoC | Wi-Fi | Modem | Status |
 |---|---|---|---|---|
-| **C2000 Ultra** | MediaTek MT7987A | MT7992, Wi-Fi 7 | TD Tech MT5700 | **v1.0.0** |
-| **C2000 pro+** | MediaTek MT7981B | AX3000, WiFi6 | MeiG SRM810 | in progress |
+| **C2000 Ultra** | MediaTek MT7987A | MT7992, Wi-Fi 7 | TD Tech MT5700 | **v1.1.0** |
+| **C2000 pro+** | MediaTek MT7981B | AX3000, WiFi6 | MeiG SRM810 | **v1.1.0** |
 | C2000 / C2000 pro / C2000 plus / C2000 max | — | — | — | not supported yet |
 
 > The six C2000 variants are **different boards**, not regional SKUs of one design.
@@ -23,8 +23,9 @@ OpenWrt-based firmware for the **NRadio C2000** series of routers, built on
 
 ## Building from source
 
-The repository is a full OpenWrt tree, so the usual rules apply. Feeds are
-declared in `feeds.conf.default` and are **not** committed.
+The repository is a full OpenWrt tree, so the usual rules apply. Feeds and their
+pinned commits are declared in `feeds.conf.default` (the feeds themselves are
+**not** committed).
 
 ```sh
 git clone https://github.com/Yujishuo/YWrt-for-NRadio.git
@@ -33,17 +34,25 @@ cd YWrt-for-NRadio
 ./scripts/feeds update -a
 ./scripts/feeds install -a
 
-cp defconfig/c2000-ultra.config .config
-./build.sh
+./build.sh ultra     # C2000 Ultra
+./build.sh proplus   # C2000 pro+
 ```
 
 `build.sh` does the following:
 
-- refuses to run without `.config`
+- copies the matching preset from `defconfig/` (`c2000-ultra.config` or
+  `c2000proplus.config`) to `.config`; without an argument the current
+  `.config` is kept
 - generates the `apk` signing keys (`private-key.pem` / `public-key.pem`) with
   `openssl` if they are missing
 - validates that `scripts/getver.sh` produces a numeric revision — a malformed
   revision makes `base-files` unpackageable and `apk` rejects it
+- checks the number of `=y` symbols after `make defconfig` so a truncated or
+  polluted `.config` cannot slip through
+- switches the kernel config to `defconfig/config-6.12.{ultra,proplus}`
+  according to the model
+- **merges `files-ultra/` temporarily** (MT7992 firmware and DAT) for Ultra
+  builds and removes it again on exit
 - **builds twice.** The second pass reinstalls the `files/` overlay into
   `staging_dir` and drops the cached `root.squashfs`, because a single pass
   silently produces an image identical to the previous one.
@@ -52,8 +61,8 @@ Output lands in `bin/targets/mediatek/filogic/` and the script prints the MD5.
 
 Notes:
 
-- A locally rebuilt image will **not** match the published checksum. Feed
-  revisions are not pinned yet and the build date is embedded in the image.
+- A locally rebuilt image will **not** match the published checksum (the build
+  timestamp and similar data are embedded in the image).
 - Building needs a Linux host (or WSL2) with the usual OpenWrt prerequisites.
 
 ---
@@ -62,10 +71,14 @@ Notes:
 
 | Path | Contents |
 |---|---|
-| `build.sh` | build wrapper: preset check, apk keys, two-pass build |
+| `build.sh` | build wrapper: model preset, apk keys, two-pass build |
 | `defconfig/c2000-ultra.config` | preset `.config` for the C2000 Ultra |
+| `defconfig/c2000proplus.config` | preset `.config` for the C2000 pro+ |
+| `defconfig/config-6.12.*` | per-model kernel configs |
 | `defconfig/low-mem-512m/` | additional presets for other SoC / Wi-Fi combinations, experimental |
 | `files/` | overlay copied into the root filesystem after packaging |
+| `files-ultra/` | Ultra-only MT7992 firmware and DAT, merged into `files/` for Ultra builds |
+| `package/mtk-wifi-prebuilt/` | prebuilt closed-source MediaTek Wi-Fi drivers (`.ko`) and firmware |
 | `package/`, `target/`, `tools/`, `toolchain/` | OpenWrt tree |
 | `version` | revision string consumed by `base-files` when `.git` is absent |
 
@@ -73,13 +86,25 @@ Notes:
 
 ## Limitations
 
-- **Only the C2000 Ultra for now.** Do not flash any other C2000 model.
-- **The other 4G/5G modem is not fully supported yet.** This release focuses on the
-  system base and Wi-Fi.
-- **2.4 GHz defaults to channel 12, EHT40** (covering channels 5–13). In crowded
-  environments pin it to 6 or 11, or drop to 20 MHz.
-- **5 GHz defaults to channel 56, EHT160**, which is a DFS channel and may be
-  restricted in some regions.
+- Only the **C2000 Ultra** and **C2000 pro+** are supported; their images are
+  not interchangeable. Do not flash any other C2000 model.
+- 5G modems are supported only in the per-model pairing: **TD Tech MT5700**
+  (Ultra) and **MeiG SRM810** (pro+). Other 4G/5G modems are not adapted yet.
+- SMS works only with the external SIM slot; on some SIMs enabling IMS may
+  prevent automatic 5G registration.
+- Wi-Fi channels are chosen automatically by the driver by default (possibly
+  2.4 GHz channel 12/13 or a 5 GHz DFS channel). Pin channel and bandwidth
+  manually in crowded environments or where channels are restricted.
+- The board has no RTC: the clock starts from a fixed value at power-on and is
+  corrected after NTP sync.
+
+---
+
+## Acknowledgements
+
+- Thanks to the [OpenWrt](https://openwrt.org/) team and all its contributors
+- Thanks to the [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) team and all its contributors
+- Thanks to deepsleepv4 for their help and support
 
 ---
 
@@ -103,6 +128,6 @@ own risk.
 
 YWrt 是给**鲲鹏无限 NRadio C2000 系列**做的 OpenWrt 固件，基于 ImmortalWrt 25.12。
 
-- **目前只支持 C2000 Ultra（HC-WT9500，MT7987A + MT7992 WiFi7）**。C2000 系列六个型号硬件互不相同，**不要跨型号刷**。
+- **支持 C2000 Ultra（MT7987A + MT7992，鼎桥 MT5700 模组）与 C2000 pro+（MT7981B + MT7976，美格 SRM810 模组）**。两个机型的固件互不通用，C2000 系列其它型号**不要跨型号刷**。
 
 完整刷机步骤和已知问题见 [Releases](https://github.com/Yujishuo/YWrt-for-NRadio/releases) 页面里的说明。
