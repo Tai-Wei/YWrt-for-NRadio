@@ -248,6 +248,8 @@ jobs:
           name: image
           path: |
             ${{ steps.space.outputs.base }}/src/bin/targets/**/*.tar
+            ${{ steps.space.outputs.base }}/src/bin/targets/**/*.itb
+            ${{ steps.space.outputs.base }}/src/bin/targets/**/*.bin
             ${{ steps.space.outputs.base }}/build.log
             ${{ steps.space.outputs.base }}/diag.log
             ${{ steps.space.outputs.base }}/preflight.log
