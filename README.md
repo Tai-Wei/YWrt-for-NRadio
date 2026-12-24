@@ -10,17 +10,14 @@ OpenWrt-based firmware for the **NRadio C2000** series of routers, built on
 
 ## Supported hardware
 
-| Model | SoC | Wi-Fi | Status |
-|---|---|---|---|
-| **C2000 Ultra** (HC-WT9500) | MediaTek MT7987A | MT7992, Wi-Fi 7 | **v1.0.0** |
-| **C2000 pro+** | MediaTek MT7981B | AX3000 (NU313 module) | in progress |
-| C2000 / C2000 pro / C2000 plus / C2000 max | — | — | not supported yet |
+| Model | SoC | Wi-Fi | Modem | Status |
+|---|---|---|---|---|
+| **C2000 Ultra** | MediaTek MT7987A | MT7992, Wi-Fi 7 | TD Tech MT5700 | **v1.0.0** |
+| **C2000 pro+** | MediaTek MT7981B | AX3000, WiFi6 | MeiG SRM810 | in progress |
+| C2000 / C2000 pro / C2000 plus / C2000 max | — | — | — | not supported yet |
 
 > The six C2000 variants are **different boards**, not regional SKUs of one design.
 > Check the model name on the label before flashing.
-
-Board name used by the build system: `mediatek_nradio_c2000_ultra`,
-target `mediatek` / subtarget `filogic`.
 
 ---
 
