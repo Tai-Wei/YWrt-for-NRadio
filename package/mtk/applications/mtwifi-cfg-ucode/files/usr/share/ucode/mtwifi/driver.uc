@@ -94,11 +94,24 @@ export function ifdown(ifname) {
 	}
 };
 
+// YWrt: C2000Pro+ (hcmt,wt9174 / nradio,c2000pro) only.
+function is_proplus_board() {
+	let b = trim(fs.readfile("/tmp/sysinfo/board_name") || "");
+
+	if (!b)
+		b = fs.readfile("/proc/device-tree/compatible") || "";
+
+	return index(b, "hcmt,wt9174") >= 0 || index(b, "nradio,c2000pro") >= 0;
+}
+
 /**
- * Initialize the main VIF once so the driver consumes DAT and exposes ApCli.
+ * Bring the main VIF up so the driver consumes DAT.
  *
- * The caller decides whether initialization is needed; this helper only performs
- * the private-driver UP/DOWN sequence.
+ * Pro+ (MT7981B mt_wifi): the interface must stay UP, the driver only builds a
+ * beacon through UpdateBeaconHandler(BCN_UPDATE_INIT) from wdev_do_linkup() on
+ * interface open; tearing it down again drops the BSS back to BSS_INIT.
+ * Ultra/Max (MT7992): stock flow - bring it down again and let hostapd start
+ * the AP (keeping it UP left the AP enabled without a beacon).
  *
  * @param {string} ifname - Main interface name.
  */
@@ -106,7 +119,8 @@ export function init_main_vif(ifname) {
 	log.notice(`[Driver] Init main vif: ${ifname}`);
 	ifup(ifname);
 	sleep(1000);
-	ifdown(ifname);
+	if (!is_proplus_board())
+		ifdown(ifname);
 	log.notice(`[Driver] Init main vif done: ${ifname}`);
 };
 

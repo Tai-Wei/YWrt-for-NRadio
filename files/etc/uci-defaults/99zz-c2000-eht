@@ -1,0 +1,19 @@
+#!/bin/sh
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+ywrt_is_proplus && exit 0
+[ -f /etc/config/wireless ] || exit 0
+
+changed=0
+for sec in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p'); do
+	cur=$(uci -q get "wireless.$sec.htmode")
+	case "$cur" in
+	HE*)
+		new="EHT${cur#HE}"
+		uci -q set "wireless.$sec.htmode=$new"
+		changed=1
+		logger -t c2000-eht "$sec: $cur -> $new"
+		;;
+	esac
+done
+[ "$changed" = "1" ] && uci -q commit wireless
+exit 0

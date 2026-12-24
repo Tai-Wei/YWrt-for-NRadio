@@ -1,0 +1,49 @@
+#!/bin/sh
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+ywrt_is_proplus || exit 0
+
+L=/etc/wireless/l1profile.dat
+if [ -f "$L" ] && grep -q '^INDEX0_profile_path=.*b1\.dat;.*b0\.dat$' "$L"; then
+	sed -i 's#^INDEX0_profile_path=.*$#INDEX0_profile_path=/etc/wireless/mediatek/mt7981.dbdc.b0.dat;/etc/wireless/mediatek/mt7981.dbdc.b1.dat#' "$L"
+fi
+
+[ -f /etc/config/wireless ] || exit 0
+
+a=MT7981_1_1
+b=MT7981_1_2
+
+uci -q get "wireless.$a.band" >/dev/null 2>&1 || exit 0
+uci -q get "wireless.$b.band" >/dev/null 2>&1 || exit 0
+
+[ "$(uci -q get "wireless.$a.band")" = "2g" ] || exit 0
+[ "$(uci -q get "wireless.$b.band")" = "5g" ] || exit 0
+
+logger -t c2000-bandmap "对齐 band 标签与物理频段"
+
+for opt in band htmode noscan; do
+	va=$(uci -q get "wireless.$a.$opt")
+	vb=$(uci -q get "wireless.$b.$opt")
+	[ -n "$va" ] && uci -q set "wireless.$b.$opt=$va"
+	[ -n "$vb" ] && uci -q set "wireless.$a.$opt=$vb"
+done
+
+sa=""
+sb=""
+for sec in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p'); do
+	case "$(uci -q get "wireless.$sec.device")" in
+	"$a") sa="$sec" ;;
+	"$b") sb="$sec" ;;
+	esac
+done
+
+if [ -n "$sa" ] && [ -n "$sb" ]; then
+	for opt in ssid key; do
+		va=$(uci -q get "wireless.$sa.$opt")
+		vb=$(uci -q get "wireless.$sb.$opt")
+		[ -n "$va" ] && uci -q set "wireless.$sb.$opt=$va"
+		[ -n "$vb" ] && uci -q set "wireless.$sa.$opt=$vb"
+	done
+fi
+
+uci -q commit wireless
+exit 0

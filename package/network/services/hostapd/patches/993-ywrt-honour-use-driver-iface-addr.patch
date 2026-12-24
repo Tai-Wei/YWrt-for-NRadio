@@ -1,0 +1,21 @@
+--- a/hostapd/main.c
++++ b/hostapd/main.c
+@@ -242,6 +242,18 @@
+ 	}
+ #endif /* CONFIG_IEEE80211BE */
+ 
++	/*
++	 * YWRT: honour use_driver_iface_addr. Some drivers (MediaTek mt_wifi)
++	 * expose a read-only hardware address and reject SIOCSIFHWADDR with
++	 * -EOPNOTSUPP; nl80211 would then bring the interface down first and
++	 * tear down the driver's radio context before failing. Keep the
++	 * driver's own address and skip the whole set-address path.
++	 */
++	if (hapd->iconf->use_driver_iface_addr)
++		params.bssid = NULL;
++	wpa_printf(MSG_ERROR, "YWRT-DIAG: DRVINIT use_driver_iface_addr=%d bssid=%p",
++		   hapd->iconf->use_driver_iface_addr, (void *) params.bssid);
++
+ 	params.ifname = hapd->conf->iface;
+ 	params.driver_params = hapd->iconf->driver_params;
+ 	params.use_pae_group_addr = hapd->conf->use_pae_group_addr;

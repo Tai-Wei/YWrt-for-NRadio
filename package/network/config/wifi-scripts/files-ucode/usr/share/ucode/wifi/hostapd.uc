@@ -86,7 +86,6 @@ function device_country_code(config) {
 		append_vars(config, [ 'ieee80211d', 'local_pwr_constraint', 'spectrum_mgmt_required' ]);
 }
 
-
 /* setup cell density */
 function device_cell_density_append(config) {
 	switch (config.hw_mode) {
@@ -323,7 +322,7 @@ function device_htmode_append(config) {
 		set_default(config, 'tx_queue_data2_burst', '2.0');
 
 		let vht_capab = phy_capabilities.vht_capa;
-		
+
 		config.vht_capab = '';
 		if (vht_capab & 0x10 && config.rxldpc)
 			config.vht_capab += '[RXLDPC]';
@@ -557,9 +556,10 @@ function setup_interface(interface, data, config, vlans, stas, phy_features, fix
 	ap.generate(interface, data, config, vlans, stas, phy_features);
 }
 
-export function setup(data) {
+function compose_config(data) {
 	let file_name = `/var/run/hostapd-${data.phy}${data.vif_phy_suffix}.conf`;
 
+	iface_idx = 0;
 	flush_config();
 
 	if (fs.stat(file_name))
@@ -592,11 +592,26 @@ export function setup(data) {
 
 	let config = dump_config(file_name);
 
+	return { file_name, has_ap, config };
+}
+
+/*
+ * YWRT: dump the hostapd config text without handing the BSS over to the
+ * hostapd daemon. Drivers that run the AP on their own still need the file:
+ * libiwinfo parses /var/run/hostapd-<phy>.conf to report SSID and encryption.
+ */
+export function write_config(data) {
+	return compose_config(data);
+}
+
+export function setup(data) {
+	let res = compose_config(data);
+
 	let msg = {
 		phy: data.phy,
 		radio: data.config.radio,
-		config: has_ap ? file_name : "",
-		prev_config: file_name + '.prev'
+		config: res.has_ap ? res.file_name : "",
+		prev_config: res.file_name + '.prev'
 	};
 	if (!global.ubus.list('hostapd'))
 		system('ubus wait_for hostapd');

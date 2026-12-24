@@ -1,0 +1,40 @@
+--- a/src/drivers/driver_nl80211_capa.c
++++ b/src/drivers/driver_nl80211_capa.c
+@@ -1251,9 +1251,15 @@
+ 	if (info->auth_supported)
+ 		drv->capa.flags |= WPA_DRIVER_FLAGS_SME;
+ 	else if (!info->connect_supported) {
+-		wpa_printf(MSG_INFO, "nl80211: Driver does not support "
+-			   "authentication/association or connect commands");
+-		info->error = 1;
++		/* YWRT: AP-only drivers (MediaTek mt_wifi) do not implement
++		 * NL80211_CMD_AUTHENTICATE / NL80211_CMD_CONNECT, those are
++		 * station-mode operations. Do not treat their absence as fatal
++		 * for hostapd, otherwise AP mode can never come up. */
++		if (!drv->hostapd) {
++			wpa_printf(MSG_INFO, "nl80211: Driver does not support "
++				   "authentication/association or connect commands");
++			info->error = 1;
++		}
+ 	}
+ 
+ 	if (info->p2p_go_supported && info->p2p_client_supported)
+@@ -1508,11 +1514,16 @@
+ 	struct wiphy_info_data info;
+ 	int i;
+ 
+-	if (wpa_driver_nl80211_get_info(drv, &info))
++	if (wpa_driver_nl80211_get_info(drv, &info)) {
++		wpa_printf(MSG_ERROR, "YWRT-DIAG: get_info failed");
+ 		return -1;
++	}
+ 
+-	if (info.error)
++	if (info.error) {
++		wpa_printf(MSG_ERROR, "YWRT-DIAG: info.error auth=%d connect=%d",
++			   info.auth_supported, info.connect_supported);
+ 		return -1;
++	}
+ 
+ 	drv->has_capability = 1;
+ 	drv->has_driver_key_mgmt = info.has_key_mgmt | info.has_key_mgmt_iftype;

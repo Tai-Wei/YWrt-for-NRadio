@@ -9,5 +9,16 @@
 		"depends": {
 			"acl": [ "luci-app-c2000-modem" ]
 		}
+	},
+	"admin/services/c2000-sms": {
+		"title": "短信",
+		"order": 60,
+		"action": {
+			"type": "view",
+			"path": "c2000-modem/sms"
+		},
+		"depends": {
+			"acl": [ "luci-app-c2000-modem" ]
+		}
 	}
 }

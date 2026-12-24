@@ -5,5 +5,6 @@
 		need_up=1
 	fi
 	/sbin/wifi config
+	[ -x /etc/init.d/ywrt-wifimac ] && /etc/init.d/ywrt-wifimac ensure_uci
 	[ "$need_up" = "1" ] && /sbin/wifi up
 }

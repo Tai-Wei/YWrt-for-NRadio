@@ -56,7 +56,7 @@
 
 		<div class="main-layout">
 			<nav class="sidebar-nav" id="theme-sidebar" aria-label="{{ _('Main menu') }}">
-				<a class="sidebar_brand" href="{{ dispatcher.build_url('admin/fwx_dashboard') }}">{{ striptags(boardinfo.hostname ?? 'YWrt') }}</a>
+				<a class="sidebar_brand" href="{{ dispatcher.build_url('admin/dashboard') }}">{{ striptags(boardinfo.hostname ?? 'YWrt') }}</a>
 				<ul class="nav" id="topmenu" style="display:none"></ul>
 			</nav>
 			

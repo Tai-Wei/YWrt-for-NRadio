@@ -1,0 +1,30 @@
+if PACKAGE_kmod-conninfra
+
+config MTK_CONNINFRA_APSOC
+	bool "Conninfra APSOC Only"
+	default n
+
+if MTK_CONNINFRA_APSOC
+choice
+	prompt "Choose APSOC Chip"
+
+	config MTK_CONNINFRA_APSOC_MT7986
+	bool "MT7986"
+
+	config MTK_CONNINFRA_APSOC_MT7981
+	bool "MT7981"
+endchoice
+
+	config CONNINFRA_EMI_SUPPORT
+	bool "EMI Support"
+	default n
+
+	config FPGA_EARLY_PORTING
+	bool "Only for FPGA Stage"
+	default n
+
+	config CONNINFRA_AUTO_UP
+	bool "Conninfra Up by Self"
+	default n
+endif
+endif

@@ -28,6 +28,23 @@ list)
 	json_add_object "simsetmode"
 	json_add_string "mode" "str"
 	json_close_object
+	json_add_object "smsinfo"
+	json_close_object
+	json_add_object "smslist"
+	json_close_object
+	json_add_object "smsread"
+	json_add_string "idx" "str"
+	json_close_object
+	json_add_object "smssend"
+	json_add_string "number" "str"
+	json_add_string "text" "str"
+	json_close_object
+	json_add_object "smsdel"
+	json_add_string "idx" "str"
+	json_close_object
+	json_add_object "smsswitch"
+	json_add_string "enable" "str"
+	json_close_object
 	json_dump
 	;;
 call)
@@ -91,6 +108,45 @@ call)
 		json_load "$(cat)"
 		json_get_var mode mode
 		out=$($S simsetmode "$mode" 2>/dev/null)
+		[ -n "$out" ] || out='{"ok":false,"msg":"no response"}'
+		printf '%s\n' "$out"
+		;;
+	smsinfo)
+		out=$($S smsinfo 2>/dev/null)
+		[ -n "$out" ] || out='{"ok":true,"supported":false,"modem":false,"msg":"短信功能不可用"}'
+		printf '%s\n' "$out"
+		;;
+	smslist)
+		out=$($S smslist 2>/dev/null)
+		[ -n "$out" ] || out='{"ok":false,"msg":"no response"}'
+		printf '%s\n' "$out"
+		;;
+	smsread)
+		json_load "$(cat)"
+		json_get_var idx idx
+		out=$($S smsread "$idx" 2>/dev/null)
+		[ -n "$out" ] || out='{"ok":false,"msg":"no response"}'
+		printf '%s\n' "$out"
+		;;
+	smssend)
+		json_load "$(cat)"
+		json_get_var number number
+		json_get_var text text
+		out=$($S smssend "$number" "$text" 2>/dev/null)
+		[ -n "$out" ] || out='{"ok":false,"msg":"no response"}'
+		printf '%s\n' "$out"
+		;;
+	smsdel)
+		json_load "$(cat)"
+		json_get_var idx idx
+		out=$($S smsdel "$idx" 2>/dev/null)
+		[ -n "$out" ] || out='{"ok":false,"msg":"no response"}'
+		printf '%s\n' "$out"
+		;;
+	smsswitch)
+		json_load "$(cat)"
+		json_get_var enable enable
+		out=$($S smsswitch "$enable" 2>/dev/null)
 		[ -n "$out" ] || out='{"ok":false,"msg":"no response"}'
 		printf '%s\n' "$out"
 		;;

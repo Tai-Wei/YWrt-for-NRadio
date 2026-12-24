@@ -17,10 +17,21 @@
  */
 'use strict';
 
+import * as fs from 'fs';
 import * as datconf from 'datconf';
 import { log } from 'mtwifi.utils';
 import * as driver from 'mtwifi.driver';
 import * as converter from 'mtwifi.converter';
+
+// YWrt: C2000Pro+ (hcmt,wt9174 / nradio,c2000pro) only.
+function is_proplus_board() {
+	let b = trim(fs.readfile("/tmp/sysinfo/board_name") || "");
+
+	if (!b)
+		b = fs.readfile("/proc/device-tree/compatible") || "";
+
+	return index(b, "hcmt,wt9174") >= 0 || index(b, "nradio,c2000pro") >= 0;
+}
 
 /**
  * Apply one radio's UCI projection to its band DAT and runtime interfaces.
@@ -72,7 +83,14 @@ export function setup(uci_cfg, all_devs) {
 	ctx.close();
 	system("sync");
 
-	if (!cur_vif_inited)
+	/*
+	 * Pro+ (MT7981B mt_wifi) must always bring the main VIF up: the driver
+	 * builds its beacon only from wdev_do_linkup -> BCN_UPDATE_INIT, so gating
+	 * on is_vif_inited() left the AP switched off after every boot. Ultra/Max
+	 * (MT7992) keep the stock behaviour: initialize once, then let hostapd
+	 * start the AP.
+	 */
+	if (is_proplus_board() || !cur_vif_inited)
 		driver.init_main_vif(cur_dev.main_ifname);
 
 	return true;

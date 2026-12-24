@@ -2,7 +2,7 @@
 
 CLOCK_FILE=${C2000_CLOCK_FILE:-/etc/c2000-clock}
 INTERVAL=${C2000_CLOCK_INTERVAL:-300}
-MIN_EPOCH=1577836800	# 2020-01-01：早于它的时间不可信，绝不写进去
+MIN_EPOCH=1577836800
 
 record() {
 	local now prev

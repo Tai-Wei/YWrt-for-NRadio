@@ -70,7 +70,8 @@
 
 		cpesel0 {
 			gpio-export,name = "cpe-sel0";
-			gpio-export,output = <1>;
+
+			gpio-export,output = <0>;
 			gpios = <&pio 48 GPIO_ACTIVE_HIGH>;
 		};
 

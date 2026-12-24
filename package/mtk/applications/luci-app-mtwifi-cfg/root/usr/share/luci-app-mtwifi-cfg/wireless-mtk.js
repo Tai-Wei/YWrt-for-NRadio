@@ -131,16 +131,29 @@ function render_signal_badge(signalPercent, signalValue, noiseValue, wrap, mode)
 }
 
 function render_network_badge(radioNet) {
-	var hwtype = uci.get('wireless', radioNet.getWifiDeviceName(), 'type');
+	return render_signal_badge(
+		radioNet.isUp() ? radioNet.getSignalPercent() : -1,
+		radioNet.getSignal(), radioNet.getNoise(), false, radioNet.getMode());
+}
 
-	if (hwtype == 'mtwifi')
-		return render_signal_badge(
-			radioNet.isUp() ? 100 : -1,
-			radioNet.getTXPower(), null, false, radioNet.getMode());
-	else
-		return render_signal_badge(
-			radioNet.isUp() ? radioNet.getSignalPercent() : -1,
-			radioNet.getSignal(), radioNet.getNoise(), false, radioNet.getMode());
+var radio_bitrate_by_htmode = {
+	HT:  { 20: 144, 40: 300 },
+	VHT: { 20: 173, 40: 400, 80: 867, 160: 1733 },
+	HE:  { 20: 287, 40: 574, 80: 1201, 160: 2402 },
+	EHT: { 20: 344, 40: 688, 80: 1441, 160: 2882, 320: 5765 }
+};
+
+function get_radio_htmode_bitrate(radioDev) {
+	var htmode = (uci.get('wireless', radioDev.getName(), 'htmode') || '').toUpperCase(),
+	    m = /^(HT|VHT|HE|EHT)?(\d+)/.exec(htmode),
+	    table;
+
+	if (!m)
+		return null;
+
+	table = radio_bitrate_by_htmode[m[1] || 'HE'] || radio_bitrate_by_htmode.HE;
+
+	return table[parseInt(m[2], 10)] || null;
 }
 
 function render_radio_status(radioDev, wifiNets) {
@@ -153,6 +166,8 @@ function render_radio_status(radioDev, wifiNets) {
 		frequency = frequency || wifiNets[i].getFrequency();
 		bitrate   = bitrate   || wifiNets[i].getBitRate();
 	}
+
+	bitrate = get_radio_htmode_bitrate(radioDev) || bitrate;
 
 	if (radioDev.isUp())
 		L.itemlist(node.lastElementChild, [

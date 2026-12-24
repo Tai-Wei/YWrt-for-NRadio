@@ -1,0 +1,39 @@
+#!/bin/sh
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+ywrt_is_proplus && exit 0
+[ -f /etc/config/wireless ] || exit 0
+
+a=MT7992_1_1
+b=MT7992_1_2
+[ "$(uci -q get wireless.$a.band)" = "5g" ] || exit 0
+[ "$(uci -q get wireless.$b.band)" = "2g" ] || exit 0
+
+va=$(uci -q get wireless.$a.band)
+vb=$(uci -q get wireless.$b.band)
+uci -q set "wireless.$a.band=$vb"
+uci -q set "wireless.$b.band=$va"
+ha=$(uci -q get wireless.$a.htmode)
+hb=$(uci -q get wireless.$b.htmode)
+[ -n "$ha" ] && uci -q set "wireless.$b.htmode=$ha"
+[ -n "$hb" ] && uci -q set "wireless.$a.htmode=$hb"
+
+sa=""
+sb=""
+for sec in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-iface$/\1/p'); do
+	case "$(uci -q get wireless.$sec.device)" in
+	"$a") sa="$sec" ;;
+	"$b") sb="$sec" ;;
+	esac
+done
+if [ -n "$sa" ] && [ -n "$sb" ]; then
+	for opt in ssid key; do
+		va=$(uci -q get "wireless.$sa.$opt")
+		vb=$(uci -q get "wireless.$sb.$opt")
+		[ -n "$va" ] && uci -q set "wireless.$sb.$opt=$va"
+		[ -n "$vb" ] && uci -q set "wireless.$sa.$opt=$vb"
+	done
+fi
+
+uci -q commit wireless
+logger -t c2000-ultra-bandmap "已修正 MT7992 band 映射（ra0=2.4G, rai0=5G）"
+exit 0

@@ -76,6 +76,19 @@ function bar(n, active) {
 	}, '');
 }
 
+function regText(reg) {
+	switch (String(reg === undefined || reg === null ? '' : reg)) {
+		case '': return '';
+		case '0': return '未注册，未搜索';
+		case '1': return '已注册（本地）';
+		case '2': return '搜索中…';
+		case '3': return '注册被拒';
+		case '4': return '未知';
+		case '5': return '已注册（漫游）';
+		default: return String(reg);
+	}
+}
+
 function signalView(st) {
 	var bars = parseInt(st.bars || 0) || 0;
 	var dbm = (st.dbm === undefined || st.dbm === null) ? '' : String(st.dbm);
@@ -160,26 +173,42 @@ return view.extend({
 
 		var update = function(s) {
 			s = s || {};
+			var caps = s.caps || {};
+
 			while (body.firstChild)
 				body.removeChild(body.firstChild);
 
-			body.appendChild(E('table', { 'class': 'table' }, [
+			var rows = [
 				cell('模组状态', s.present ? '已识别' : '未识别'),
 				cell('USB ID', s.usb),
-				cell('型号', s.model),
+				cell('型号', s.model)
+			];
+			if (s.fw)
+				rows.push(cell('固件版本', s.fw));
+			if (s.imei)
+				rows.push(cell('IMEI', s.imei));
+			rows.push(
 				cell('AT 口', s.at),
 				cell('网络接口', s.iface),
 				cell('IPv4', s.ipv4),
 				cell('网关', s.gateway),
 				cell('APN', s.apn),
 				cell('承载', s.carrier == 1 ? '已激活' : '未激活'),
-				cell('信号', signalView(s)),
-				cell('签约速率', ambrText(s)),
-				cell('载波聚合', cellsText(s)),
+				cell('信号', signalView(s))
+			);
+			if (caps.ambr !== false)
+				rows.push(cell('签约速率', ambrText(s)));
+			if (caps.cells !== false)
+				rows.push(cell('载波聚合', cellsText(s)));
+			rows.push(
 				cell('运营商', s.operator),
-				cell('注网状态', s.reg),
+				cell('注网状态', regText(s.reg)),
 				cell('SIM', s.sim)
-			]));
+			);
+			if (s.slot)
+				rows.push(cell('当前卡槽', '卡槽 %d · %s'.format(s.slot, simName(lastSim, s.slot))));
+
+			body.appendChild(E('table', { 'class': 'table' }, rows));
 		};
 
 		update(st);
@@ -199,15 +228,7 @@ return view.extend({
 			for (var i = 0; i < cs.length; i++) names.push(cs[i].n + ':' + cs[i].name);
 			return [ si.mode, si.cfg, si.slot, si.pin, si.reg, si.iccid,
 				r.state, r.round, r.slot, r.msg, si.autorun,
-				names.join(','), si.busy ? 1 : 0 ].join('|');
-		};
-
-		var modeHint = function(isAuto, si) {
-			if (isAuto)
-				return ('自动模式：上不了网时自动从卡位 1 开始逐个试，最多 %d 轮；' +
-					'找到能上网的卡就停在那儿，全都不行会回到原来的卡位。')
-					.format(parseInt(si.rounds || 3) || 3);
-			return '手动模式：只切到你点的卡位，读不到卡或没网都**不会**自动回滚。';
+				si.gpio_text || '', names.join(','), si.busy ? 1 : 0 ].join('|');
 		};
 
 		var setMode = function(m) {
@@ -216,8 +237,8 @@ return view.extend({
 			return callSimSetMode(String(m)).then(function(r) {
 				busy = false;
 				if (r && r.ok === true)
-					ui.addNotification(null, E('p', {},
-						(m === '0' ? '已切到自动模式' : '已切到手动模式')), 'info');
+					ui.addTimeLimitedNotification(null, E('p', {},
+						(m === '0' ? '已切到自动模式' : '已切到手动模式')), 5000, 'info');
 				else
 					ui.addNotification(null, E('p', {},
 						'切换模式失败：' + ((r && r.msg) || '未知错误')), 'error');
@@ -235,53 +256,47 @@ return view.extend({
 			var cfg = parseInt(si.cfg || 0) || 0;
 			var cur = derived || cfg;
 			var pin = si.pin || '';
-			var gpio = (si.gpio === undefined || si.gpio === null) ? '' : String(si.gpio);
-			var isAuto = (String(si.mode === undefined ? 0 : si.mode) === '0');
+			var autoSupported = !(si.caps && si.caps.auto === false);
+			var isAuto = autoSupported && (String(si.mode === undefined ? 0 : si.mode) === '0');
 			var running = (si.autorun == 1);
 
 			while (simBody.firstChild)
 				simBody.removeChild(simBody.firstChild);
 
-			var bank = (si.bank === undefined || si.bank === null) ? '' : String(si.bank);
-			var bankSrc = '内置默认表';
-			if (bank && bank.indexOf('/') === 0)
-				bankSrc = (bank.indexOf('/mnt/') === 0)
-					? '原厂 p1 的 cpesel（回落）' : '本机 cpesel';
+			var cardNames = [];
+			for (var i = 0; i < cards.length; i++)
+				cardNames.push(cards[i].name || ('卡位 ' + cards[i].n));
 
 			simBody.appendChild(E('table', { 'class': 'table' }, [
 				cell('当前卡位', cur ? ('卡位 %d · %s%s'.format(cur, simName(si, cur),
 					derived ? '' : '（按配置，模组未应答）')) : '未识别'),
 				cell('ICCID', si.iccid),
 				cell('SIM 状态', pin ? (pin === 'READY' ? 'READY（已就绪）' : pin) : '—'),
-				cell('注网状态', si.reg),
-				cell('板级开关', 'cpe-sel0 = ' + (gpio !== '' ? gpio : '?') +
-					(si.gpioName ? '（' + si.gpioName + '）' : '')),
-				cell('模组 usim', si.usim),
-				cell('卡位表', ('%d 张卡 · %s').format(cards.length || 0, bankSrc))
+				cell('注网状态', regText(si.reg)),
+				cell('卡位表', cardNames.join('、'))
 			]));
 
 			while (simMode.firstChild)
 				simMode.removeChild(simMode.firstChild);
 
-			var mkRadio = function(val, label, on) {
-				var attrs = { 'type': 'radio', 'name': 'sim-mode', 'value': val,
-					'change': ui.createHandlerFn(self, function() { return setMode(val); }) };
-				if (on)
-					attrs.checked = 'checked';
-				return E('label', { 'style': 'margin-right:18px;cursor:pointer' }, [
-					E('input', attrs), ' ' + label
-				]);
-			};
+			if (autoSupported) {
+				var mkRadio = function(val, label, on) {
+					var attrs = { 'type': 'radio', 'name': 'sim-mode', 'value': val,
+						'change': ui.createHandlerFn(self, function() { return setMode(val); }) };
+					if (on)
+						attrs.checked = 'checked';
+					return E('label', { 'style': 'margin-right:18px;cursor:pointer' }, [
+						E('input', attrs), ' ' + label
+					]);
+				};
 
-			simMode.appendChild(E('div', { 'style': 'font-weight:bold;margin-bottom:4px' },
-				'切换方式'));
-			simMode.appendChild(E('div', {}, [
-				mkRadio('0', '自动（没网就自己找卡）', isAuto),
-				mkRadio('1', '手动（自己选，不回滚）', !isAuto)
-			]));
-			simMode.appendChild(E('div',
-				{ 'style': 'margin-top:4px;color:#666;font-size:12px' },
-				modeHint(isAuto, si)));
+				simMode.appendChild(E('div', { 'style': 'font-weight:bold;margin-bottom:4px' },
+					'切换方式'));
+				simMode.appendChild(E('div', {}, [
+					mkRadio('0', '自动模式', isAuto),
+					mkRadio('1', '手动模式', !isAuto)
+				]));
+			}
 
 			var res = si.result;
 			if (res && res.msg) {
@@ -298,17 +313,6 @@ return view.extend({
 
 			while (simBtns.firstChild)
 				simBtns.removeChild(simBtns.firstChild);
-
-			if (isAuto && cards.length) {
-				var chips = [];
-				cards.forEach(function(c) {
-					chips.push('卡位 %d %s（sel0=%s / usim=%s）'.format(
-						c.n, c.name, c.sel0, c.usim));
-				});
-				simBtns.appendChild(E('div',
-					{ 'style': 'color:#666;font-size:12px;margin-bottom:8px;line-height:1.6' },
-					'共 %d 张卡：%s'.format(cards.length, chips.join('；'))));
-			}
 
 			if (isAuto) {
 				simBtns.appendChild(mkBtn('btn cbi-button cbi-button-action',
@@ -353,9 +357,12 @@ return view.extend({
 					if (res && res.state && res.state !== 'running' && !stillRunning) {
 						busy = false;
 						renderSim(si);
-						ui.addNotification(null, E('p', {}, res.msg +
-							(res.iccid ? ('（ICCID ' + res.iccid + '）') : '')),
-							res.state === 'ok' ? 'info' : 'warning');
+						if (res.state === 'ok')
+							ui.addTimeLimitedNotification(null, E('p', {}, res.msg +
+								(res.iccid ? ('（ICCID ' + res.iccid + '）') : '')), 5000, 'info');
+						else
+							ui.addNotification(null, E('p', {}, res.msg +
+								(res.iccid ? ('（ICCID ' + res.iccid + '）') : '')), 'warning');
 						return;
 					}
 					if (++n >= max) {
@@ -372,15 +379,53 @@ return view.extend({
 			return tick();
 		};
 
+		var monitorLink = function(maxTicks) {
+			var n = 0, max = maxTicks || 45, sawDown = false;
+
+			var tick = function() {
+				return sleep(3000).then(function() {
+					return callStatus();
+				}).then(function(s) {
+					s = s || {};
+					if (!s.present || s.carrier != 1 || s.link != 1)
+						sawDown = true;
+
+					if (sawDown && s.present && s.carrier == 1 && s.link == 1) {
+						busy = false;
+						renderSim(lastSim);
+						ui.addTimeLimitedNotification(null, E('p', {},
+							'模组已重新上线（IPv4 ' + (s.ipv4 || '—') + '）。'), 5000, 'info');
+						return;
+					}
+					if (++n >= max) {
+						busy = false;
+						renderSim(lastSim);
+						ui.addNotification(null, E('p', {},
+							sawDown ? '等待超时，请稍后点「刷新」查看状态。'
+								: '已发送切卡指令，但未检测到模组掉线；请点「刷新」确认状态。'),
+							'warning');
+						return;
+					}
+					return tick();
+				});
+			};
+
+			return sleep(5000).then(tick);
+		};
+
 		var doSwitch = function(c) {
-			var isAuto = (String((lastSim && lastSim.mode) === undefined ? 1 : lastSim.mode) === '0');
+			var autoSupported = !(lastSim && lastSim.caps && lastSim.caps.auto === false);
+			var isAuto = autoSupported && (String((lastSim && lastSim.mode) === undefined ? 1 : lastSim.mode) === '0');
 
 			var msg = ('确认切换到「卡位 %d · %s」？\n\n' +
-				'切换会同时改板级开关（cpe-sel0）和模组选卡（AT^SCICHG），' +
+				'切换会同时改板级选槽开关和模组选卡寄存器，' +
 				'然后复位模组，网络中断约 30~60 秒。\n\n').format(c.n, c.name);
-			msg += isAuto
-				? '当前是自动模式：读不到 SIM 会自动回滚到原卡位。'
-				: '当前是手动模式：读不到卡或上不了网都**不会**自动回滚。';
+			if (autoSupported)
+				msg += isAuto
+					? '当前是自动模式：读不到 SIM 会自动回滚到原卡位。'
+					: '当前是手动模式：读不到卡或上不了网都不会自动回滚。';
+			else
+				msg += '当前是手动模式：读不到卡或上不了网都不会自动回滚。';
 
 			if (!confirm(msg))
 				return Promise.resolve();
@@ -408,12 +453,12 @@ return view.extend({
 				}
 				if (r.same) {
 					busy = false;
-					ui.addNotification(null, E('p', {}, '已经是该卡位了。'), 'info');
+					ui.addTimeLimitedNotification(null, E('p', {}, '已经是该卡位了。'), 5000, 'info');
 					return callSimInfo().then(renderSim);
 				}
-				ui.addNotification(null, E('p', {},
-					'已切到「卡位 %d」，模组正在复位，约 1 分钟出结果…'.format(c.n)), 'info');
-				return monitor(120);
+				ui.addTimeLimitedNotification(null, E('p', {},
+					'已切到「卡位 %d」，模组正在复位，约 1 分钟出结果…'.format(c.n)), 5000, 'info');
+				return autoSupported ? monitor(120) : monitorLink(45);
 			}).catch(function(e) {
 				ui.hideModal();
 				busy = false;
@@ -442,7 +487,7 @@ return view.extend({
 						'启动失败：' + ((r && r.msg) || '无响应')), 'error');
 					return callSimInfo().then(renderSim);
 				}
-				ui.addNotification(null, E('p', {}, '自动轮询已启动，进度见上方提示。'), 'info');
+				ui.addTimeLimitedNotification(null, E('p', {}, '自动轮询已启动，进度见上方提示。'), 5000, 'info');
 				return monitor(240);
 			}).catch(function(e) {
 				ui.hideModal();
@@ -457,8 +502,8 @@ return view.extend({
 			renderSim(lastSim);
 			return callSimAuto('stop').then(function() {
 				busy = false;
-				ui.addNotification(null, E('p', {},
-					'已发送停止指令，正在跑的轮询会在当前这张卡结束后退出。'), 'info');
+				ui.addTimeLimitedNotification(null, E('p', {},
+					'已发送停止指令，正在跑的轮询会在当前这张卡结束后退出。'), 5000, 'info');
 				return callSimInfo().then(renderSim);
 			}).catch(function(e) {
 				busy = false;
@@ -502,21 +547,16 @@ return view.extend({
 			});
 		};
 
+		var title = '5G 模组' + (st.model ? '（' + st.model + '）' : '');
+
 		return E('div', {}, [
-			E('h2', {}, '5G 模组（MT5700M-CN）'),
+			E('h2', {}, title),
 
 			E('div', { 'class': 'cbi-section' }, [
 				E('h3', {}, 'SIM 卡位'),
 				simBody,
 				simMode,
-				simBtns,
-				E('p', { 'class': 'cbi-value-description', 'style': 'margin-top:10px' },
-					'卡位数量、每张卡对应哪个板级电平 / 模组 usim 值，都写在' +
-					'/etc/config/cpesel（max / gval / stype，格式与原厂一致）；' +
-					'这份表在系统首次开机时从原厂分区只读抄录一次，之后直接读它，' +
-					'原厂分区平时不挂载。改这个文件后重启 c2000-modem 即可生效。' +
-					'切卡必须同时动两处：板级开关 cpe-sel0 和模组 AT^SCICHG 选卡寄存器，' +
-					'只改一边会得到「未插卡」(+CME ERROR: 10)。')
+				simBtns
 			]),
 
 			E('div', { 'class': 'cbi-section' }, [
@@ -531,8 +571,12 @@ return view.extend({
 					E('button', {
 						'class': 'btn cbi-button cbi-button-action',
 						'click': ui.createHandlerFn(this, function() {
-							return callReconnect().then(function() {
-								ui.addNotification(null, E('p', {}, '已重置 wwan 接口，正在重新拨号…'), 'info');
+							return callReconnect().then(function(r) {
+								if (r && r.ok === true)
+									ui.addTimeLimitedNotification(null, E('p', {}, '已重置模组接口，正在重新拨号…'), 5000, 'info');
+								else
+									ui.addNotification(null, E('p', {},
+										'重置失败：' + ((r && r.msg) || '未知错误')), 'error');
 							});
 						})
 					}, '重新拨号')

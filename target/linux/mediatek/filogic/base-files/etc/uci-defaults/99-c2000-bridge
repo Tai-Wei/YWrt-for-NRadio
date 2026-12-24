@@ -1,0 +1,10 @@
+#!/bin/sh
+
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+ywrt_is_c2000 || exit 0
+
+uci -q delete network.brlan
+uci set network.lan.device='br-lan'
+uci commit network
+
+exit 0

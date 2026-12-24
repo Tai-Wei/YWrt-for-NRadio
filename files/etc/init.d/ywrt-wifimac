@@ -1,0 +1,51 @@
+#!/bin/sh /etc/rc.common
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+ywrt_is_proplus || exit 0
+START=09
+
+EXTRA_COMMANDS="ensure_uci"
+EXTRA_HELP="	ensure_uci	Write board-derived BSSID into UCI wifi-iface macaddr"
+
+ensure_uci_mac() {
+	local sec dev band off mac changed=0
+
+	for sec in $(uci -q show wireless 2>/dev/null | sed -n 's/^wireless\.\([^.]*\)=wifi-iface$/\1/p'); do
+		[ "$(uci -q get "wireless.$sec.mode")" = "ap" ] || continue
+		dev=$(uci -q get "wireless.$sec.device")
+		band=$(uci -q get "wireless.$dev.band")
+		case "$band" in
+		2g) off=2 ;;
+		5g) off=3 ;;
+		*) continue ;;
+		esac
+		mac=$(/usr/sbin/ywrt-wifi-mac "$off") || continue
+		[ -n "$mac" ] || continue
+		[ "$(uci -q get "wireless.$sec.macaddr")" = "$mac" ] && continue
+		uci set "wireless.$sec.macaddr=$mac" || continue
+		changed=1
+	done
+
+	[ "$changed" = 1 ] && uci commit wireless
+}
+
+ensure_uci() {
+	ensure_uci_mac
+}
+
+start() {
+	local dir="/etc/wireless/mediatek"
+	local pair file mac
+
+	for pair in "b0:2" "b1:3"; do
+		file="$dir/mt7981.dbdc.${pair%%:*}.dat"
+		[ -f "$file" ] || continue
+		mac=$(/usr/sbin/ywrt-wifi-mac "${pair##*:}")
+		[ -n "$mac" ] || continue
+		sed -i "/^MacAddress=/d" "$file"
+		printf 'MacAddress=%s\n' "$mac" >> "$file"
+	done
+
+	rm -f "$dir/DBDC_card0.dat"
+
+	ensure_uci_mac
+}

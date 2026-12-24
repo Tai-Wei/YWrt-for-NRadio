@@ -1,4 +1,6 @@
 #!/bin/sh
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+ywrt_is_ultra || exit 0
 
 [ "$ACTION" = "add" ] || exit 0
 

@@ -651,7 +651,14 @@ return baseclass.extend({
 			   its driver may report less than it runs: mtkwifi's iwinfo
 			   stops at HE with EHT configured. Elsewhere iwinfo wins. */
 			var fromCfg = r.source === 'config', cfgHt = wifi.htmode(cfg.htmode);
-			var htmode = fromCfg && cfgHt.std === 'EHT' ? cfg.htmode : (info0.htmode || cfg.htmode || null);
+			/* iwinfo info reads the working standard back over nl80211;
+			   the MTK vendor driver says nothing about channel width there
+			   and comes back as NOHT on every radio, which pinned the view
+			   at 20 MHz / legacy whatever the configuration held. Trust
+			   the runtime value only when it names a standard. */
+			var infoHt = wifi.htmode(info0.htmode);
+			var htmode = fromCfg && cfgHt.std === 'EHT' ? cfg.htmode :
+				((infoHt.std ? info0.htmode : null) || cfg.htmode || info0.htmode || null);
 			var ht = wifi.htmode(htmode);
 			var chan = num(info0.channel || rIw.channel || cfg.channel) || null;
 			var live = ifs.some(function(i) { return typeof i.ifname === 'string' && own(iw, i.ifname) && num(obj(iw[i.ifname]).channel) > 0; });

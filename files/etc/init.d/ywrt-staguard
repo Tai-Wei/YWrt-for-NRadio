@@ -1,0 +1,140 @@
+#!/bin/sh /etc/rc.common
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+ywrt_is_proplus || exit 0
+
+START=95
+USE_PROCD=1
+
+EXTRA_COMMANDS="guard"
+EXTRA_HELP="	guard	Keep station MACs pinned to their radio port"
+
+YWRT_TABLE=ywrt_sta
+YWRT_SET=sta_macs
+YWRT_PRIO=-310
+YWRT_INTERVAL=5
+YWRT_NFT_FILE=/tmp/ywrt-sta.nft
+
+ywrt_bridge_ports() {
+	ls /sys/class/net/br-lan/brif 2>/dev/null
+}
+
+ywrt_is_radio() {
+	case "$1" in
+		ra*|rai*|wlan*|apcli*|mesh*) return 0 ;;
+	esac
+
+	return 1
+}
+
+ywrt_lan_ports_raw() {
+	local port
+
+	for port in $(ywrt_bridge_ports); do
+		ywrt_is_radio "$port" || echo "$port"
+	done
+}
+
+ywrt_lan_ports() {
+	local port list=""
+
+	for port in $(ywrt_lan_ports_raw); do
+		list="$list \"$port\","
+	done
+
+	[ -n "$list" ] && echo "${list%, }"
+}
+
+ywrt_radio_ifaces() {
+	local dev
+
+	for dev in $(ywrt_bridge_ports); do
+		ywrt_is_radio "$dev" && echo "$dev"
+	done
+}
+
+ywrt_guard_install() {
+	local ports
+
+	nft list table bridge "$YWRT_TABLE" >/dev/null 2>&1 && return 0
+
+	ports=$(ywrt_lan_ports)
+	[ -n "$ports" ] || return 2
+
+	nft add table bridge "$YWRT_TABLE" || return 2
+	nft add set bridge "$YWRT_TABLE" "$YWRT_SET" '{ type ether_addr ; }' || return 2
+	nft add chain bridge "$YWRT_TABLE" guard \
+		'{ type filter hook prerouting priority '"$YWRT_PRIO"' ; }' || return 2
+	nft add rule bridge "$YWRT_TABLE" guard iifname "{ $ports }" \
+		ether saddr "@$YWRT_SET" drop || return 2
+
+	return 1
+}
+
+ywrt_sta_collect() {
+	local dev
+
+	for dev in $(ywrt_radio_ifaces); do
+		iw dev "$dev" station dump 2>/dev/null
+	done | sed -n 's/^Station \([0-9a-fA-F:]\{17\}\).*/\1/p' | sort -u
+}
+
+ywrt_guard_push() {
+	local rc
+
+	{
+		echo "flush set bridge $YWRT_TABLE $YWRT_SET"
+		[ -n "$1" ] && echo "add element bridge $YWRT_TABLE $YWRT_SET { $(echo "$1" | tr ' ' ',') }"
+	} > "$YWRT_NFT_FILE" || return 1
+
+	nft -f "$YWRT_NFT_FILE"
+	rc=$?
+	rm -f "$YWRT_NFT_FILE"
+
+	return $rc
+}
+
+ywrt_fdb_purge() {
+	local mac port
+
+	for mac in $1; do
+		for port in $(ywrt_lan_ports_raw); do
+			bridge fdb show brport "$port" 2>/dev/null | grep -qi "^$mac " || continue
+			bridge fdb del "$mac" dev "$port" master 2>/dev/null ||
+				bridge fdb del "$mac" 2>/dev/null
+		done
+	done
+}
+
+ywrt_guard_sync() {
+	local want rc
+
+	ywrt_guard_install
+	rc=$?
+	[ "$rc" = 2 ] && return 1
+	[ "$rc" = 1 ] && ywrt_sta_cache=""
+
+	want=$(ywrt_sta_collect | tr '\n' ' ')
+	want=${want% }
+	[ "$want" = "$ywrt_sta_cache" ] && return 0
+
+	ywrt_guard_push "$want" || return 1
+	ywrt_fdb_purge "$want"
+
+	ywrt_sta_cache="$want"
+}
+
+guard() {
+	ywrt_sta_cache=""
+
+	while :; do
+		ywrt_guard_sync
+		sleep "$YWRT_INTERVAL"
+	done
+}
+
+start_service() {
+	procd_open_instance
+	procd_set_param command "$initscript" guard
+	procd_set_param respawn 3600 5 0
+	procd_close_instance
+}

@@ -1,5 +1,13 @@
 #!/bin/sh
 . /usr/share/libubox/jshn.sh
+. /lib/functions/ywrt-board.sh 2>/dev/null
+
+board_supports_switch() {
+	ywrt_is_ultra 2>/dev/null && return 0
+	ywrt_is_max 2>/dev/null && return 0
+
+	return 1
+}
 
 env_get() {
 	fw_printenv -n "$1" 2>/dev/null
@@ -26,6 +34,15 @@ target_system() {
 
 cmd_status() {
 	local usable=0
+
+	if ! board_supports_switch; then
+		json_init
+		json_add_boolean "available" 0
+		json_add_string "board" "$(ywrt_board 2>/dev/null)"
+		json_add_string "message" "本机型不支持启动系统切换"
+		json_dump
+		return 0
+	fi
 	fw_printenv boot_from_sd >/dev/null 2>&1 && usable=1
 
 	json_init
@@ -38,6 +55,15 @@ cmd_status() {
 
 cmd_switch() {
 	local target value
+
+	if ! board_supports_switch; then
+		json_init
+		json_add_boolean "ok" 0
+		json_add_string "board" "$(ywrt_board 2>/dev/null)"
+		json_add_string "message" "本机型不支持启动系统切换"
+		json_dump
+		return 0
+	fi
 
 	json_load "$(cat)"
 	json_get_var target target

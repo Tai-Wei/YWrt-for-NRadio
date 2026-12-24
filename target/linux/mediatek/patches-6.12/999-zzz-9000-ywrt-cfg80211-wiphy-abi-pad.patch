@@ -1,0 +1,40 @@
+--- a/include/net/cfg80211.h	2026-12-03 17:44:05.368002409 +0800
++++ b/include/net/cfg80211.h	2026-12-03 17:44:05.368002409 +0800
+@@ -5563,6 +5563,10 @@
+ 
+ #define CFG80211_HW_TIMESTAMP_ALL_PEERS	0xffff
+ 
++#if !IS_ENABLED(CONFIG_CFG80211)
++struct wiphy_radio_cfg;
++#endif
++
+ /**
+  * struct wiphy - wireless hardware description
+  * @mtx: mutex for the data (structures) of this device
+@@ -5869,6 +5873,26 @@
+ 	void (*reg_notifier)(struct wiphy *wiphy,
+ 			     struct regulatory_request *request);
+ 
++#if !IS_ENABLED(CONFIG_CFG80211)
++	/*
++	 * YWrt: ABI padding for trees using the closed-source MTK mt_wifi driver.
++	 *
++	 * That driver is built out-of-tree against this (kernel 6.12) header but
++	 * runs against cfg80211.ko built from backports 6.18, where struct wiphy
++	 * carries an extra `struct wiphy_radio_cfg *radio_cfg` in this exact spot.
++	 * Without it every field from `struct device dev` onwards sits 8 bytes
++	 * earlier than the runtime expects, so set_wiphy_dev() overwrites
++	 * kobject.state_initialized and device_add() warns "is not initialized".
++	 *
++	 * Only the fields mt_wifi actually touches are covered: dev, vendor_commands,
++	 * vendor_events, n_vendor_commands, n_vendor_events -- all of which precede
++	 * the other backports-6.18 additions (bss_param_support, nan_capa).
++	 *
++	 * Guarded so that enabling the in-kernel cfg80211 keeps this header honest.
++	 */
++	struct wiphy_radio_cfg *radio_cfg;
++#endif
++
+ 	/* fields below are read-only, assigned by cfg80211 */
+ 
+ 	const struct ieee80211_regdomain __rcu *regd;

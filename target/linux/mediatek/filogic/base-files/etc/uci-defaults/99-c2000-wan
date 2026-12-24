@@ -1,0 +1,33 @@
+#!/bin/sh
+
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+ywrt_is_proplus || exit 0
+
+TAG=c2000-wan
+log() { logger -t "$TAG" "$*" 2>/dev/null; }
+
+changed=0
+
+if ! uci -q get network.wan >/dev/null 2>&1; then
+	uci -q set network.wan=interface
+	changed=1
+fi
+
+if [ "$(uci -q get network.wan.device)" != "usb0" ]; then
+	uci -q set network.wan.device='usb0'
+	changed=1
+fi
+
+if [ "$(uci -q get network.wan.proto)" != "dhcp" ]; then
+	uci -q set network.wan.proto='dhcp'
+	changed=1
+fi
+
+if [ "$changed" = "1" ]; then
+	uci -q commit network
+	log "已把 network.wan 设为 usb0 / dhcp"
+else
+	log "network.wan 已就绪，无需改动"
+fi
+
+exit 0

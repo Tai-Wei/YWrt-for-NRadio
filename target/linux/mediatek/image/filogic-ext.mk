@@ -383,3 +383,40 @@ define Device/mediatek_nradio_c2000_ultra
   DEFAULT := n
 endef
 TARGET_DEVICES += mediatek_nradio_c2000_ultra
+
+define Device/hcmt_wt9174
+  DEVICE_VENDOR := HCMT
+  DEVICE_MODEL := WT9174
+  DEVICE_ALT0_VENDOR := NRadio
+  DEVICE_ALT0_MODEL := C2000Pro+
+
+  DEVICE_DTS := mt7981b-hcmt-wt9174
+  DEVICE_DTS_DIR := ../dts-ext
+  DEVICE_DTC_FLAGS := --pad 4096
+
+  SUPPORTED_DEVICES := hcmt,wt9174 nradio,c2000pro
+
+  DEVICE_PACKAGES := \
+	-wpad-openssl -l1util -libustream-openssl libustream-mbedtls \
+	kmod-usb3 \
+	kmod-usb-net kmod-usb-net-cdc-ncm kmod-usb-net-cdc-mbim \
+	kmod-usb-net-cdc-ether kmod-usb-net-qmi-wwan kmod-usb-net-rndis \
+	kmod-usb-serial kmod-usb-serial-option kmod-usb-serial-wwan \
+	kmod-usb-acm kmod-usb-wdm \
+	kmod-phy-realtek
+
+  KERNEL_LOADADDR := 0x48000000
+  KERNEL := kernel-bin | lzma
+  KERNEL_INITRAMFS := kernel-bin | lzma | \
+	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
+  KERNEL_INITRAMFS_SUFFIX := .itb
+
+  IMAGE_SIZE := 15488k
+  IMAGES := sysupgrade.itb
+  IMAGE/sysupgrade.itb := append-kernel | \
+	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb | \
+	pad-to 4849664 | append-rootfs | check-size
+
+  DEFAULT := n
+endef
+TARGET_DEVICES += hcmt_wt9174

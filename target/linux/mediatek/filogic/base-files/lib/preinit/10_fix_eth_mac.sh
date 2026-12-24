@@ -60,6 +60,15 @@ preinit_set_mac_address() {
 		ip link set dev port5 address "$lan_mac"
 		ip link set dev port6 address "$lan_mac"
 		;;
+	hcmt,wt9174)
+		base_mac=$(mtd_get_mac_binary bdinfo 0x9)
+		if [ -n "$base_mac" ]; then
+			ip link set dev eth0 down 2>/dev/null
+			ip link set dev eth1 down 2>/dev/null
+			ifconfig eth0 hw ether "$base_mac"
+			ifconfig eth1 hw ether "$(macaddr_add "$base_mac" 1)"
+		fi
+		;;
 	*)
 		;;
 	esac

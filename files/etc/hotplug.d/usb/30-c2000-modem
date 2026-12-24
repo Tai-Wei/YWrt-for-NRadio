@@ -1,0 +1,82 @@
+#!/bin/sh
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+if ! ywrt_is_proplus; then
+	logger -t c2000-modem "skip: board=$(ywrt_board)"
+	exit 0
+fi
+
+[ "$ACTION" = "add" ] || exit 0
+[ "$DEVTYPE" = "usb_device" ] || exit 0
+
+case "$PRODUCT" in
+	1782/4040/*) ;;
+	*) exit 0 ;;
+esac
+
+DEV=$(basename "$DEVPATH")
+
+nap() {
+	sleep 0.2 2>/dev/null || sleep 1
+}
+
+drv_of() {
+	readlink "/sys/bus/usb/devices/$1/driver" 2>/dev/null | sed 's#.*/##'
+}
+
+insmod cdc_ncm 2>/dev/null
+
+i=0
+while [ $i -lt 25 ]; do
+	[ "$(drv_of "$DEV:1.0")" = "cdc_ncm" ] && break
+	nap
+	i=$((i + 1))
+done
+
+if [ "$(drv_of "$DEV:1.0")" = "cdc_ncm" ]; then
+	logger -t c2000-modem "cdc_ncm claimed $DEV:1.0"
+else
+	logger -t c2000-modem "WARN: cdc_ncm did not claim $DEV:1.0, skip option bind"
+	exit 1
+fi
+
+already=0
+for i in 2 3 4 5 6; do
+	[ -n "$(drv_of "$DEV:1.$i")" ] && already=$((already + 1))
+done
+
+if [ "$already" = 5 ]; then
+	logger -t c2000-modem "vendor ports already bound (5/5), skip new_id"
+	exit 0
+fi
+
+for m in usbserial usb_wwan option; do
+	insmod "$m" 2>/dev/null
+done
+
+i=0
+while [ $i -lt 25 ]; do
+	[ -e /sys/bus/usb-serial/drivers/option1/new_id ] && break
+	nap
+	i=$((i + 1))
+done
+
+[ -e /sys/bus/usb-serial/drivers/option1/new_id ] || {
+	logger -t c2000-modem "WARN: option1/new_id not ready"
+	exit 1
+}
+
+echo "$(echo "$PRODUCT" | cut -d/ -f1) $(echo "$PRODUCT" | cut -d/ -f2)" \
+	> /sys/bus/usb-serial/drivers/option1/new_id 2>/dev/null
+
+n=0
+for i in 2 3 4 5 6; do
+	[ "$(drv_of "$DEV:1.$i")" = "option" ] && n=$((n + 1))
+done
+
+if [ -e /sys/class/net/usb0 ]; then
+	logger -t c2000-modem "usb0 up, vendor ports bound=$n/5"
+else
+	logger -t c2000-modem "WARN: usb0 missing after bind (vendor=$n/5)"
+fi
+
+exit 0

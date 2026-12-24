@@ -1,0 +1,1516 @@
+#!/bin/sh
+[ -r /lib/functions.sh ] && . /lib/functions.sh
+
+STATEDIR=/tmp/c2000-modem
+STATUS="$STATEDIR/status.json"
+SIMRES="$STATEDIR/sim_result.json"
+USBIDS="3466:3301 3466:3300 2dee:4d57"
+
+log() { logger -t c2000-modem "$*" 2>/dev/null; }
+
+mkdir -p "$STATEDIR"
+
+usb_devs() {
+	local d v p id
+	for d in /sys/bus/usb/devices/*; do
+		[ -f "$d/idVendor" ] || continue
+		v=$(cat "$d/idVendor" 2>/dev/null)
+		p=$(cat "$d/idProduct" 2>/dev/null)
+		for id in $USBIDS; do
+			[ "$v:$p" = "$id" ] && { echo "$v:$p"; break; }
+		done
+	done
+}
+
+find_netif() {
+	local n d v p id
+	for n in /sys/class/net/*; do
+		n=${n##*/}
+		case "$n" in
+			lo|br-*|eth0|eth1|gre*|gretap*|erspan*|sit*|ip6tnl*) continue ;;
+		esac
+		d=$(readlink -f "/sys/class/net/$n/device" 2>/dev/null) || continue
+		[ -n "$d" ] || continue
+		v=$(cat "$d/../idVendor" 2>/dev/null)
+		p=$(cat "$d/../idProduct" 2>/dev/null)
+		[ -n "$v" ] || continue
+		for id in $USBIDS; do
+			[ "$v:$p" = "$id" ] && { echo "$n"; return 0; }
+		done
+	done
+	return 1
+}
+
+at_run() {
+	local port="$1" cmd="$2" loops="${3:-3}"
+	(
+		CR=$(printf '\r')
+		mkdir -p /var/lock
+		exec 200>/var/lock/c2000-at.lock 2>/dev/null
+		flock -x 200 2>/dev/null
+		exec 3<>"$port" 2>/dev/null || exit 1
+		stty -F "$port" 115200 cs8 -cstopb -parenb -echo raw 2>/dev/null
+		drain=0
+		while [ "$drain" -lt 128 ] && IFS= read -r -t 0 _junk <&3; do
+			drain=$((drain + 1))
+		done
+		unset _junk
+
+		printf '%s\r' "$cmd" >&3 2>/dev/null || exit 1
+		i=0
+		n=0
+		while [ "$i" -lt "$loops" ] && [ "$n" -lt 64 ]; do
+			if IFS= read -r -t 1 line <&3; then
+				line=${line%"$CR"}
+				printf '%s\n' "$line"
+				n=$((n + 1))
+				case "$line" in
+				OK|ERROR|"+CME ERROR:"*|"+CMS ERROR:"*) break ;;
+				esac
+			else
+				i=$((i + 1))
+			fi
+		done
+		exec 3<&-
+	) 2>/dev/null
+}
+
+at_probe() {
+	at_run "$1" "AT" 1 | grep -q OK
+}
+
+find_at() {
+	local p
+	for p in /dev/ttyUSB1 /dev/ttyUSB0 /dev/ttyUSB2 /dev/ttyUSB3 /dev/ttyACM0; do
+		[ -c "$p" ] || continue
+		at_probe "$p" && { echo "$p" > "$STATEDIR/at" 2>/dev/null; echo "$p"; return 0; }
+	done
+	for p in /dev/ttyUSB* /dev/ttyACM*; do
+		[ -c "$p" ] || continue
+		at_probe "$p" && { echo "$p" > "$STATEDIR/at" 2>/dev/null; echo "$p"; return 0; }
+	done
+	return 1
+}
+
+sim_slot_cfg() {
+	local s
+	s=$(uci -q get c2000-modem.sim.slot 2>/dev/null)
+	case "$s" in ''|*[!0-9]*) s=1 ;; esac
+	sim_bank_load
+	if [ "$s" -lt 1 ] || [ "$s" -gt "$SIM_MAX" ]; then
+		log "配置卡位 $s 超出 1..$SIM_MAX，按卡位 1 处理"
+		s=1
+	fi
+	echo "$s"
+}
+
+sim_mode_cfg() {
+	local m
+	m=$(uci -q get c2000-modem.sim.mode 2>/dev/null)
+	case "$m" in 0|1) echo "$m" ;; *) echo 0 ;; esac
+}
+
+sim_rounds_cfg() {
+	local r
+	r=$(uci -q get c2000-modem.sim.rounds 2>/dev/null)
+	case "$r" in ''|*[!0-9]*) r=3 ;; esac
+	[ "$r" -ge 1 ] 2>/dev/null || r=3
+	[ "$r" -le 9 ] 2>/dev/null || r=9
+	echo "$r"
+}
+
+sim_cooldown_cfg() {
+	local c
+	c=$(uci -q get c2000-modem.sim.cooldown 2>/dev/null)
+	case "$c" in ''|*[!0-9]*) c=600 ;; esac
+	echo "$c"
+}
+
+SIM_MAX=0
+SIM_GVAL=""
+SIM_STYPE=""
+SIM_CUR_OEM=""
+SIM_MODE_OEM=""
+SIM_SRC=""
+
+CPESEL_RECORD="${CPESEL_RECORD:-/etc/config/cpesel}"
+CPESEL_P1_DEV="${CPESEL_P1_DEV:-/dev/mmcblk0p1}"
+
+cpesel_extract() {
+	awk '
+		{ sub(/#.*/, "") }
+		$1 == "config" {
+			sec = $3; gsub(/[^0-9A-Za-z_-]/, "", sec); next
+		}
+		$1 == "option" && sec == "sim" {
+			v = $0
+			sub(/^[ \t]*option[ \t]+[^ \t]+[ \t]+/, "", v)
+			gsub(/[^0-9A-Za-z,._-]/, "", v)
+			printf "SIMF_%s=%s\n", toupper($2), v
+		}
+	' "$1" 2>/dev/null
+}
+
+cpesel_provision() {
+	[ -n "${CPESEL_FILE:-}" ] && return 0
+	[ -s "$CPESEL_RECORD" ] && return 0
+	[ -e "$CPESEL_P1_DEV" ] || return 1
+
+	local base mnt src max tmpf
+
+	base=$(awk -v d="$CPESEL_P1_DEV" '$1 == d { print $2; exit }' /proc/mounts 2>/dev/null)
+	if [ -n "$base" ]; then
+		mnt=""
+	else
+		mnt=/tmp/.cpesel-p1
+		mkdir -p "$mnt" 2>/dev/null || return 1
+		if ! mount -o ro,noatime,nodiratime "$CPESEL_P1_DEV" "$mnt" 2>/dev/null; then
+			rmdir "$mnt" 2>/dev/null
+			return 1
+		fi
+		base="$mnt"
+	fi
+
+	src="$base/upper/etc/config/cpesel"
+	[ -s "$src" ] || src=$(ls "$base"/upper/etc/config/kpcpe_*_cpesel 2>/dev/null | head -n 1)
+
+	max=""
+	[ -n "$src" ] && [ -s "$src" ] && max=$(cpesel_extract "$src" | sed -n 's/^SIMF_MAX=//p' | head -n 1)
+	case "$max" in ''|*[!0-9]*) max=0 ;; esac
+
+	if [ "$max" -ge 1 ] 2>/dev/null; then
+		tmpf="$CPESEL_RECORD.$$"
+		{
+			echo "# 首次开机从原厂分区 $CPESEL_P1_DEV 的 upper/etc/config/cpesel 抄录"
+			echo "# 抄录时间：$(date '+%Y-%m-%d %H:%M:%S')"
+			cat "$src"
+		} >"$tmpf" 2>/dev/null && chmod 644 "$tmpf" 2>/dev/null &&
+			mv -f "$tmpf" "$CPESEL_RECORD" 2>/dev/null
+		[ -f "$tmpf" ] && rm -f "$tmpf" 2>/dev/null
+		[ -s "$CPESEL_RECORD" ] && log "卡位表已从原厂 p1 抄录到 $CPESEL_RECORD（max=$max）"
+		: > "$STATEDIR/fresh_flash" 2>/dev/null
+	fi
+
+	if [ -n "$mnt" ]; then
+		umount "$mnt" 2>/dev/null || umount -l "$mnt" 2>/dev/null
+		rmdir "$mnt" 2>/dev/null
+	fi
+
+	[ -s "$CPESEL_RECORD" ] || return 1
+	return 0
+}
+
+sim_bank_file() {
+	local f
+	if [ -n "${CPESEL_FILE:-}" ] && [ -s "$CPESEL_FILE" ]; then
+		echo "$CPESEL_FILE"
+		return 0
+	fi
+	for f in "$CPESEL_RECORD" \
+	         /mnt/mmcblk0p1/upper/etc/config/cpesel \
+	         /mnt/mmcblk0p1/upper/etc/config/kpcpe_*_cpesel; do
+		[ -s "$f" ] && { echo "$f"; return 0; }
+	done
+	return 1
+}
+
+sim_bank_load() {
+	[ "$SIM_MAX" -gt 0 ] && return 0
+
+	local f max gval stype cur mode i g t newg news
+
+	cpesel_provision 2>/dev/null
+
+	f=$(sim_bank_file 2>/dev/null) || f=""
+
+	if [ -n "$f" ]; then
+		eval "$(cpesel_extract "$f")"
+		SIM_SRC="$f"
+	fi
+
+	max="${SIMF_MAX:-}"
+	gval="${SIMF_GVAL:-}"
+	stype="${SIMF_STYPE:-}"
+	cur="${SIMF_CUR:-}"
+	mode="${SIMF_MODE:-}"
+
+	case "$max" in ''|*[!0-9]*) max=0 ;; esac
+	[ "$max" -ge 1 ] 2>/dev/null || max=0
+	[ "$max" -le 8 ] 2>/dev/null || max=8
+
+	if [ "$max" -eq 0 ]; then
+		max=3
+		gval="0-2,1-1,1-2"
+		stype="0,0,4"
+		SIM_SRC=""
+	fi
+
+	newg=""; news=""
+	for i in $(seq 1 "$max"); do
+		g=$(echo "$gval" | cut -d, -f"$i")
+		case "$g" in
+		[0-9]-[0-9]) ;;
+		*)	g=$(echo "0-2,1-1,1-2" | cut -d, -f"$i")
+			case "$g" in [0-9]-[0-9]) ;; *) g="1-2" ;; esac ;;
+		esac
+		t=$(echo "$stype" | cut -d, -f"$i" | tr -cd '0-9')
+		[ -n "$t" ] || t=0
+		newg="${newg}${newg:+,}$g"
+		news="${news}${news:+,}$t"
+	done
+
+	SIM_MAX="$max"
+	SIM_GVAL="$newg"
+	SIM_STYPE="$news"
+	SIM_CUR_OEM="$cur"
+	SIM_MODE_OEM="$mode"
+	return 0
+}
+
+sim_gval_of() {
+	sim_bank_load
+	echo "$SIM_GVAL" | cut -d, -f"${1:-1}"
+}
+
+sim_gpio_level() {
+	local g
+	g=$(sim_gval_of "${1:-1}")
+	echo "${g%%-*}"
+}
+
+sim_usim_val() {
+	local g
+	g=$(sim_gval_of "${1:-1}")
+	echo "${g##*-}"
+}
+
+sim_slot_of() {
+	local gpio="$1" usim="$2" i g
+	sim_bank_load
+	for i in $(seq 1 "$SIM_MAX"); do
+		g=$(echo "$SIM_GVAL" | cut -d, -f"$i")
+		[ "${g%%-*}" = "$gpio" ] && [ "${g##*-}" = "$usim" ] && { echo "$i"; return 0; }
+	done
+	echo 0
+	return 0
+}
+
+sim_slot_name() {
+	local s="${1:-0}" i t idx=0 name
+	sim_bank_load
+	t=$(echo "$SIM_STYPE" | cut -d, -f"$s" | tr -cd '0-9')
+	case "$t" in
+	0)
+		for i in $(seq 1 "$s"); do
+			[ "$(echo "$SIM_STYPE" | cut -d, -f"$i" | tr -cd '0-9')" = "0" ] \
+				&& idx=$((idx + 1))
+		done
+		name="外置卡槽 $idx"
+		;;
+	1) name="内置移动卡" ;;
+	2) name="内置联通卡" ;;
+	3) name="内置电信卡" ;;
+	4) name="内置 eSIM" ;;
+	*) name="卡位 $s" ;;
+	esac
+	echo "$name"
+}
+
+sim_scichg() {
+	local u v v2
+	u=$(sim_usim_val "$1")
+	v=$((u - 1))
+	v2=1
+	[ "$v" = "1" ] && v2=0
+	echo "$v,$v2"
+}
+
+sim_cards_json() {
+	local i g t cur sep=""
+	sim_bank_load
+	cur=$(sim_slot_cfg)
+	printf '['
+	for i in $(seq 1 "$SIM_MAX"); do
+		g=$(echo "$SIM_GVAL" | cut -d, -f"$i")
+		t=$(echo "$SIM_STYPE" | cut -d, -f"$i" | tr -cd '0-9')
+		printf '%s{"n":%s,"name":"%s","type":%s,"sel0":%s,"usim":%s,"cur":%s}' \
+			"$sep" "$i" "$(json_esc "$(sim_slot_name "$i")")" "${t:-0}" \
+			"${g%%-*}" "${g##*-}" \
+			"$([ "$i" = "$cur" ] && echo true || echo false)"
+		sep=","
+	done
+	printf ']\n'
+}
+
+sim_gpio_dir() {
+	local n
+	if [ -d /sys/class/gpio/cpe-sel0 ]; then
+		echo /sys/class/gpio/cpe-sel0
+		return 0
+	fi
+	n=$(sim_gpio_num 2>/dev/null) || return 1
+	if [ ! -d "/sys/class/gpio/gpio$n" ]; then
+		echo "$n" > /sys/class/gpio/export 2>/dev/null
+		sleep 1
+	fi
+	[ -d "/sys/class/gpio/gpio$n" ] || return 1
+	echo "/sys/class/gpio/gpio$n"
+}
+
+sim_gpio_num() {
+	local c
+	for c in /sys/class/gpio/gpiochip*; do
+		[ -d "$c" ] || continue
+		case "$(cat "$c/label" 2>/dev/null)" in
+		pinctrl*)
+			echo $(( $(cat "$c/base" 2>/dev/null) + 48 ))
+			return 0
+			;;
+		esac
+	done
+	return 1
+}
+
+sim_gpio_path() {
+	local dir
+	dir=$(sim_gpio_dir 2>/dev/null) || return 1
+	echo "${dir##*/}"
+}
+
+sim_set_gpio() {
+	local level="$1" dir
+	dir=$(sim_gpio_dir) || { log "找不到 cpe-sel0 节点，无法切卡"; return 1; }
+	[ -w "$dir/direction" ] && echo out > "$dir/direction" 2>/dev/null
+	echo "$level" > "$dir/value" 2>/dev/null
+	if [ "$(cat "$dir/value" 2>/dev/null)" != "$level" ]; then
+		log "写 $dir/value = $level 失败"
+		return 1
+	fi
+	echo "$level" > "$STATEDIR/sim_gpio"
+	log "cpe-sel0(${dir##*/}) = $level"
+	return 0
+}
+
+sim_get_gpio() {
+	local dir
+	dir=$(sim_gpio_dir 2>/dev/null) || { sim_gpio_level "$(sim_slot_cfg)"; return 0; }
+	cat "$dir/value" 2>/dev/null
+}
+
+cached_at() {
+	local p
+	p=$(cat "$STATEDIR/at" 2>/dev/null)
+	if [ -n "$p" ] && [ -c "$p" ]; then
+		echo "$p"
+		return 0
+	fi
+	p=$(find_at 2>/dev/null) || return 1
+	echo "$p" > "$STATEDIR/at"
+	echo "$p"
+}
+
+sim_get_usim() {
+	local at out
+	at=${1:-$(cached_at)} || return 1
+	[ -n "$at" ] || return 1
+	out=$(at_run "$at" "AT^SCICHG?" 4 | tr -d '\r' \
+		| sed -n 's/.*\^SCICHG: *\([0-9][0-9]*\).*/\1/p' | head -1)
+	[ -n "$out" ] || return 1
+	echo $((out + 1))
+}
+
+sim_at_value() {
+	local at cmd
+	at=${2:-$(cached_at)}
+	[ -n "$at" ] || return 1
+	at_run "$at" "$1" 4 | tr -d '\r' | grep -v '^AT' | grep -v '^$'
+}
+
+modem_apn() {
+	local a
+	a=$(uci -q get c2000-modem.modem.apn 2>/dev/null)
+	[ -n "$a" ] || a=cmnet
+	echo "$a"
+}
+
+modem_carrier() {
+	local netif
+	netif=$(cat "$STATEDIR/iface" 2>/dev/null)
+	[ -n "$netif" ] || netif=$(find_netif 2>/dev/null)
+	[ -n "$netif" ] || { echo 0; return; }
+	cat "/sys/class/net/$netif/carrier" 2>/dev/null || echo 0
+}
+
+modem_dial() {
+	local at="$1" tries="${2:-3}" regwait="${3:-60}" apn i n=1 resp reg
+
+	[ "$(modem_carrier)" = "1" ] && return 0
+
+	if [ -z "$at" ]; then
+		at=$(cached_at 2>/dev/null) || return 1
+	fi
+	[ -n "$at" ] || return 1
+
+	if [ "$regwait" -gt 0 ] 2>/dev/null; then
+		reg=$(sim_wait_reg "$regwait")
+		case "$reg" in
+		READY)     ;;
+		rejected)  log "网络注册被拒（+CEREG/+CGREG=3），仍尝试拨号" ;;
+		nosupport) log "模组不支持注册状态查询，跳过等待直接拨号" ;;
+		*)         log "等注册超时（${regwait} s 未见 1/5），仍尝试拨号" ;;
+		esac
+	fi
+
+	apn=$(modem_apn)
+	while [ "$n" -le "$tries" ]; do
+		log "承载未激活（carrier=0），AT^NDISDUP=1,1,\"$apn\"（第 $n/$tries 次）"
+		resp=$(at_run "$at" "AT^NDISDUP=1,1,\"$apn\"" 4 | tr -d '\r')
+		case "$resp" in
+		*ERROR*) log "  模组拒绝（$resp），稍后重拨" ;;
+		esac
+
+		i=0
+		while [ "$i" -lt 5 ]; do
+			sleep 2
+			if [ "$(modem_carrier)" = "1" ]; then
+				log "承载已激活"
+				return 0
+			fi
+			i=$((i + 1))
+		done
+		log "第 $n 次拨号等待 10 s 仍未激活"
+		n=$((n + 1))
+		[ "$n" -le "$tries" ] && sleep 1
+	done
+	return 1
+}
+
+ensure_iface() {
+	local netif cur
+	netif=$(find_netif) || return 1
+
+	cur=$(uci -q get network.wwan.device)
+	if [ "$cur" != "$netif" ]; then
+		log "模组网卡 = $netif（原: ${cur:-无}）"
+		uci -q get network.wwan >/dev/null || {
+			uci set network.wwan=interface
+			uci set network.wwan.proto='dhcp'
+			uci set network.wwan.metric='10'
+		}
+		uci set network.wwan.device="$netif"
+		uci commit network
+		ifup wwan 2>/dev/null
+	fi
+	echo "$netif" > "$STATEDIR/iface"
+	return 0
+}
+
+json_esc() {
+	printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/	/ /g'
+}
+
+csq_to_bars() {
+	[ -n "$1" ] || { echo 0; return; }
+	[ "$1" -eq 99 ] 2>/dev/null && { echo 0; return; }
+	if   [ "$1" -ge 18 ]; then echo 3
+	elif [ "$1" -ge 12 ]; then echo 2
+	elif [ "$1" -ge 5 ];  then echo 1
+	else echo 0
+	fi
+}
+
+is_num() {
+	case "$1" in
+		''|*[!0-9]*) return 1 ;;
+		*) return 0 ;;
+	esac
+}
+
+dbm_to_bars() {
+	[ -n "$1" ] || { echo 0; return; }
+	if   [ "$1" -ge -85 ]; then echo 3
+	elif [ "$1" -ge -95 ]; then echo 2
+	else echo 1
+	fi
+}
+
+hcsq_fields() {
+	local at="$1"
+	at_run "$at" "AT^HCSQ?" 3 | tr -d '\r' | sed -n 's/^\^HCSQ: *//p' | head -1
+}
+
+tenths_str() {
+	printf '%s.%s' "$(( $1 / 10 ))" "$( [ "$1" -lt 0 ] && echo $(( -$1 % 10 )) || echo $(( $1 % 10 )) )"
+}
+
+ambr_raw() {
+	at_run "$1" "AT^DSAMBR=1" 3 | tr -d '\r' | sed -n 's/^\^DSAMBR: *//p' | head -1
+}
+
+ambr_json() {
+	local raw="$1" cid dl ul apn
+
+	[ -n "$raw" ] || { printf 'null'; return; }
+
+	cid=$(printf '%s' "$raw" | cut -d, -f1)
+	dl=$(printf '%s'  "$raw" | cut -d, -f2)
+	ul=$(printf '%s'  "$raw" | cut -d, -f3)
+	apn=$(printf '%s' "$raw" | cut -d, -f4 | tr -d '"')
+
+	is_num "$cid" || cid=0
+	is_num "$dl"  || dl=0
+	is_num "$ul"  || ul=0
+
+	[ "$dl" = 0 ] && [ "$ul" = 0 ] && { printf 'null'; return; }
+
+	printf '{"cid":%s,"dl_kbps":%s,"ul_kbps":%s,"apn":"%s"}' \
+		"$cid" "$dl" "$ul" "$(json_esc "$apn")"
+}
+
+cells_raw() {
+	at_run "$1" "AT^HFREQINFO?" 3 | tr -d '\r' | sed -n 's/^\^HFREQINFO: *//p' | head -1
+}
+
+cells_json() {
+	local raw="$1" per band dla dlf dlb ula ulf ulb rat out="" sep=""
+
+	[ -n "$raw" ] || { printf '[]'; return; }
+
+	set -- $(printf '%s' "$raw" | tr ',' ' ')
+	[ $# -ge 3 ] || { printf '[]'; return; }
+
+	per="$2"
+	is_num "$per" || per=7
+	[ "$per" -ge 3 ] || per=7
+	shift 2
+
+	while [ $# -ge "$per" ]; do
+		band=$1; dla=$2; dlf=$3; dlb=$4; ula=$5; ulf=$6; ulb=$7
+		shift "$per"
+
+		is_num "$band" || continue
+		is_num "$dlf"  || continue
+		is_num "$dlb"  || dlb=0
+		is_num "$ulf"  || ulf=0
+		is_num "$ulb"  || ulb=0
+
+		rat=LTE
+		if is_num "$dla"; then
+			if [ "$(( dla * 5 ))" = "$dlf" ]; then
+				rat=NR
+			elif [ "$dla" -ge 600000 ] && [ "$dla" -le 2016666 ] && \
+			     [ "$(( 3000000 + (dla - 600000) * 15 ))" = "$dlf" ]; then
+				rat=NR
+			elif [ "$dla" -ge 2016667 ] && \
+			     [ "$(( 24250000 + (dla - 2016667) * 60 ))" = "$dlf" ]; then
+				rat=NR
+			fi
+		fi
+
+		out="$out$sep{\"band\":$band,\"rat\":\"$rat\",\"dl_freq_khz\":$dlf,\"dl_bw_khz\":$dlb,\"ul_freq_khz\":$ulf,\"ul_bw_khz\":$ulb}"
+		sep=","
+	done
+
+	printf '[%s]' "$out"
+}
+
+refresh_status() {
+	local usb netif at model="" csq="" dbm="" bars=0 oper="" reg="" sim="" ip4="" gw="" up=0
+	local mode="" sinr="" rsrq="" hcsq="" vals="" rsrp_idx="" sinr_idx="" rsrq_idx=""
+	local ambr="" cells="" fw="" imei="" slot=""
+
+	usb=$(usb_devs | head -1)
+	netif=$(cat "$STATEDIR/iface" 2>/dev/null)
+	[ -n "$netif" ] || netif=$(find_netif 2>/dev/null)
+
+	if [ -n "$netif" ] && [ -d "/sys/class/net/$netif" ]; then
+		ip4=$(ip -4 -o addr show dev "$netif" 2>/dev/null | awk '{print $4}' | head -1)
+		gw=$(ip -4 route show default dev "$netif" 2>/dev/null | awk '{print $3}' | head -1)
+		if [ -n "$ip4" ]; then
+			up=$(cat "/sys/class/net/$netif/operstate" 2>/dev/null | grep -q up && echo 1 || echo 0)
+		fi
+	fi
+
+	at=$(cached_at 2>/dev/null)
+	if [ -n "$at" ]; then
+		model=$(at_run "$at" "AT+CGMM" 3 | tr -d '\r' | grep -viE '^(AT|OK|$|[+^])' | head -1)
+		[ -n "$model" ] || model=$(at_run "$at" "ATI" 3 | tr -d '\r' | grep -viE '^(AT|OK|$|[+^])' | head -1)
+
+		fw=$(at_run "$at" "AT+CGMR" 3 | tr -d '\r' | sed -n 's/^[+^]*CGMR:[[:space:]]*//p' | head -1)
+		[ -n "$fw" ] || fw=$(at_run "$at" "AT+CGMR" 3 | tr -d '\r' | grep -viE '^(AT|OK|ERROR|$|[+^])' | head -1)
+		imei=$(at_run "$at" "AT+CGSN" 3 | tr -d '\r' | sed -n 's/^[+^]*CGSN:[[:space:]]*//p' | grep -E '^[0-9]{14,16}$' | head -1)
+		[ -n "$imei" ] || imei=$(at_run "$at" "AT+CGSN" 3 | tr -d '\r' | grep -E '^[0-9]{14,16}$' | head -1)
+
+		csq=$(at_run "$at" "AT+CSQ" 3 | tr -d '\r' | sed -n 's/^+CSQ: *\([0-9]\{1,2\}\)[,[:space:]].*/\1/p' | head -1)
+		if [ -n "$csq" ] && [ "$csq" -ne 99 ] 2>/dev/null; then
+			dbm=$(( -113 + 2 * csq ))
+			bars=$(csq_to_bars "$csq")
+		else
+			csq=""
+		fi
+
+		if [ -z "$dbm" ]; then
+			hcsq=$(hcsq_fields "$at")
+			[ -n "$C2000_DBG" ] && printf 'DBG hcsq=[%s] at=%s\n' "$hcsq" "$at" >> "$STATEDIR/dbg.log"
+			if [ -n "$hcsq" ]; then
+				mode=$(printf '%s' "$hcsq" | sed -n 's/^"\([^"]*\)".*/\1/p')
+				vals=$(printf '%s' "$hcsq" | sed 's/^"[^"]*"//; s/^[[:space:]]*,//' | tr ',' ' ')
+				set -- $vals
+				case "$mode" in
+					LTE)   rsrp_idx=$2; sinr_idx=$3; rsrq_idx=$4 ;;
+					NR)    rsrp_idx=$1; sinr_idx=$2; rsrq_idx=$3 ;;
+					WCDMA) rsrp_idx=$2 ;;
+					*)     rsrp_idx=$1 ;;
+				esac
+
+				is_num "$rsrp_idx" || rsrp_idx=""
+				is_num "$sinr_idx" || sinr_idx=""
+				is_num "$rsrq_idx" || rsrq_idx=""
+
+				if [ -n "$rsrp_idx" ] && [ "$rsrp_idx" != 255 ]; then
+					dbm=$(( rsrp_idx - 140 ))
+					bars=$(dbm_to_bars "$dbm")
+				fi
+				if [ -n "$sinr_idx" ] && [ "$sinr_idx" != 255 ]; then
+					sinr=$(tenths_str $(( -200 + 2 * sinr_idx )))
+				fi
+				if [ -n "$rsrq_idx" ] && [ "$rsrq_idx" != 255 ]; then
+					rsrq=$(tenths_str $(( -195 + 5 * rsrq_idx )))
+				fi
+			fi
+		fi
+
+		oper=$(at_run "$at" "AT+COPS?" 4 | tr -d '\r' | sed -n 's/.*"\([^"]*\)".*/\1/p' | head -1)
+		reg=$(at_run "$at" "AT+CEREG?" 4 | tr -d '\r' | sed -n 's/^+CEREG: *[0-9]*,\([0-9]*\).*/\1/p' | head -1)
+		sim=$(at_run "$at" "AT+CPIN?" 4 | tr -d '\r' | sed -n 's/^+CPIN: *//p' | head -1)
+
+		ambr=$(ambr_raw "$at")
+		cells=$(cells_raw "$at")
+	fi
+
+	[ -n "$usb" ] && present=true || present=false
+
+	slot=$(sim_slot_cfg 2>/dev/null)
+	is_num "$slot" || slot=0
+
+	cat > "$STATUS.tmp" <<EOF
+{
+  "module": "C2000 Ultra",
+  "present": $present,
+  "usb": "$(json_esc "${usb:-}")",
+  "model": "$(json_esc "${model:-}")",
+  "fw": "$(json_esc "${fw:-}")",
+  "imei": "$(json_esc "${imei:-}")",
+  "slot": $slot,
+  "iface": "$(json_esc "${netif:-}")",
+  "ipv4": "$(json_esc "${ip4:-}")",
+  "gateway": "$(json_esc "${gw:-}")",
+  "link": $up,
+  "at": "$(json_esc "${at:-}")",
+  "csq": "${csq:-}",
+  "dbm": "${dbm:-}",
+  "bars": $bars,
+  "mode": "$(json_esc "${mode:-}")",
+  "sinr": "${sinr:-}",
+  "rsrq": "${rsrq:-}",
+  "operator": "$(json_esc "${oper:-}")",
+  "reg": "${reg:-}",
+  "sim": "$(json_esc "${sim:-}")",
+  "apn": "$(json_esc "$(modem_apn)")",
+  "carrier": $(modem_carrier),
+  "ambr": $(ambr_json "${ambr:-}"),
+  "cells": $(cells_json "${cells:-}"),
+  "ts": $(date +%s)
+}
+EOF
+	mv "$STATUS.tmp" "$STATUS"
+
+	set_led hc:blue:sig1 $([ "$bars" -ge 1 ] && echo 1 || echo 0)
+	set_led hc:blue:sig2 $([ "$bars" -ge 2 ] && echo 1 || echo 0)
+	set_led hc:blue:sig3 $([ "$bars" -ge 3 ] && echo 1 || echo 0)
+}
+
+set_led() {
+	local d="/sys/class/leds/$1"
+	[ -d "$d" ] || return 0
+	echo none > "$d/trigger" 2>/dev/null
+	echo "$2" > "$d/brightness" 2>/dev/null
+}
+
+cmd_status() {
+	[ -s "$STATUS" ] || refresh_status
+	cat "$STATUS"
+}
+
+cmd_daemon() {
+	local n=0 reconciled=0 gpio_before gpio_want force=0
+
+	if [ -s "$STATEDIR/daemon.pid" ]; then
+		local oldpid
+		oldpid=$(cat "$STATEDIR/daemon.pid" 2>/dev/null)
+		if [ -n "$oldpid" ] && [ "$oldpid" != "$$" ] && kill -0 "$oldpid" 2>/dev/null; then
+			log "已有守护进程在跑（pid $oldpid），本实例退出"
+			exit 0
+		fi
+	fi
+	echo $$ > "$STATEDIR/daemon.pid"
+
+	gpio_want=$(sim_gpio_level "$(sim_slot_cfg)")
+	gpio_before=$(sim_get_gpio 2>/dev/null)
+	sim_set_gpio "$gpio_want"
+
+	if [ "$gpio_before" != "$gpio_want" ]; then
+		force=1
+		log "cpe-sel0 $gpio_before → $gpio_want，稍后复位射频重读卡"
+	fi
+	[ -f "$STATEDIR/sim_applied" ] || force=1
+
+	while :; do
+		ensure_iface
+		if [ "$reconciled" = "0" ]; then
+			if sim_reconcile "$force"; then
+				reconciled=1
+				force=0
+				log "调平完成（uptime $(cut -d. -f1 /proc/uptime) s）"
+			else
+				sleep 2
+				continue
+			fi
+		fi
+		if sim_auto_running; then
+			refresh_status_light
+		elif [ $((n % 2)) -eq 0 ]; then
+			refresh_status
+			if [ "$reconciled" = "1" ]; then
+				modem_dial "" 3 30
+			fi
+			sim_auto_maybe
+		else
+			refresh_status_light
+		fi
+		n=$((n + 1))
+		sleep 15
+	done
+}
+
+refresh_status_light() {
+	local netif ip4 tmp
+	netif=$(cat "$STATEDIR/iface" 2>/dev/null)
+	[ -n "$netif" ] || return 0
+	[ -s "$STATUS" ] || return 0
+	ip4=$(ip -4 -o addr show dev "$netif" 2>/dev/null | awk '{print $4}' | head -1)
+	tmp="$STATUS.light"
+	if sed "s|\"ipv4\": \"[^\"]*\"|\"ipv4\": \"${ip4:-}\"|" "$STATUS" > "$tmp" 2>/dev/null; then
+		mv "$tmp" "$STATUS"
+	fi
+	rm -f "$tmp"
+}
+
+cmd_reconnect() {
+	local netif
+	netif=$(find_netif) || { echo '{"ok":false,"msg":"modem not found"}'; return 1; }
+	uci set network.wwan.device="$netif"
+	uci commit network
+	ifdown wwan 2>/dev/null
+	sleep 1
+	modem_dial "" 3 30 >/dev/null 2>&1
+	ifup wwan 2>/dev/null
+	rm -f "$STATUS"
+	echo '{"ok":true}'
+}
+
+sim_reconcile() {
+	local force="${1:-0}" at cfg want wgpio gpio cur pin i mismatch need_hw
+	local t0 t_at t_pin t_usim
+
+	t0=$(cut -d. -f1 /proc/uptime)
+	at=$(cached_at 2>/dev/null) || return 1
+	[ -n "$at" ] || return 1
+	t_at=$(cut -d. -f1 /proc/uptime)
+
+	cfg=$(sim_slot_cfg)
+	want=$(sim_usim_val "$cfg")
+	wgpio=$(sim_gpio_level "$cfg")
+	gpio=$(sim_get_gpio 2>/dev/null)
+
+	pin=$(sim_wait_sim 60)
+	if [ -z "$pin" ]; then
+		log "调平：模组 60 s 内没应答 AT+CPIN?，先不复位，稍后重试"
+		return 1
+	fi
+	t_pin=$(cut -d. -f1 /proc/uptime)
+
+	cur=$(sim_get_usim "$at" 2>/dev/null)
+	i=0
+	while [ -z "$cur" ] && [ "$i" -lt 3 ]; do
+		sleep 5
+		cur=$(sim_get_usim "$at" 2>/dev/null)
+		i=$((i + 1))
+	done
+	t_usim=$(cut -d. -f1 /proc/uptime)
+
+	mismatch=0
+	[ "$gpio" != "$wgpio" ] && mismatch=1
+	[ -n "$cur" ] && [ "$cur" != "$want" ] && mismatch=1
+	[ "$pin" != "READY" ] && mismatch=1
+
+	need_hw=0
+	[ "$mismatch" = "1" ] && need_hw=1
+
+	if [ "$need_hw" = "1" ]; then
+		log "调平：mismatch=$mismatch fresh=$([ -f "$STATEDIR/fresh_flash" ] && echo 是 || echo 否) gpio=$gpio/$wgpio usim=${cur:-未知}/$want pin=${pin:-无应答} → 走完整换卡序列"
+		sim_apply_slot "$cfg"
+		[ -n "$at" ] && [ -c "$at" ] && echo "$at" > "$STATEDIR/at" 2>/dev/null
+		pin=$(sim_wait_sim 60)
+		modem_dial "$at" 2 180
+		rm -f "$STATUS" "$STATEDIR/fresh_flash"
+	else
+		log "调平：卡位 $cfg 已就位（force=$force pin=$pin usim=${cur:-空}；@${t0}s 找AT+$((t_at-t0))s 等SIM+$((t_pin-t_at))s 读卡号+$((t_usim-t_pin))s），先不动射频直接拨号"
+		if ! modem_dial "$at" 2 180; then
+			log "直接拨不通 → 走完整换卡序列（gpio→SCICHG→HVSST→复位）再拨"
+			sim_apply_slot "$cfg"
+			[ -n "$at" ] && [ -c "$at" ] && echo "$at" > "$STATEDIR/at" 2>/dev/null
+			pin=$(sim_wait_sim 60)
+			modem_dial "$at" 2 180
+		fi
+		rm -f "$STATUS"
+	fi
+	: > "$STATEDIR/sim_applied"
+	return 0
+}
+
+sim_reset_radio() {
+	local at="$1" i=0 res
+
+	[ -n "$at" ] || return 1
+	at_run "$at" "AT+CFUN=0" 3 >/dev/null
+	while [ "$i" -lt 12 ]; do
+		sleep 2
+		if [ ! -c "$at" ]; then
+			rm -f "$STATEDIR/at"
+			at=$(cached_at 2>/dev/null) || { i=$((i + 1)); continue; }
+		fi
+		res=$(at_run "$at" "AT+CFUN=1" 3 | tr -d '\r')
+		case "$res" in
+		*OK*) return 0 ;;
+		esac
+		i=$((i + 1))
+	done
+	log "AT+CFUN=1 重试 12 次仍未 OK"
+	return 1
+}
+
+sim_hvsst() {
+	local at="$1"
+	[ -n "$at" ] || return 0
+	at_run "$at" "AT^HVSST=1,0" 3 >/dev/null
+	at_run "$at" "AT^HVSST=1,1" 3 >/dev/null
+	return 0
+}
+
+sim_result_write() {
+	local state="$1" msg="$2" iccid="${3:-}" round="${4:-0}" total="${5:-0}" slot="${6:-0}"
+	printf '{"state":"%s","msg":"%s","iccid":"%s","round":%s,"total":%s,"slot":%s,"ts":%s}\n' \
+		"$state" "$(json_esc "$msg")" "$(json_esc "$iccid")" \
+		"${round:-0}" "${total:-0}" "${slot:-0}" "$(date +%s)" > "$SIMRES" 2>/dev/null
+}
+
+sim_result_read() {
+	local ts
+	[ -s "$SIMRES" ] || return 1
+	ts=$(sed -n 's/.*"ts":\([0-9][0-9]*\).*/\1/p' "$SIMRES" 2>/dev/null)
+	[ -n "$ts" ] || return 1
+	[ $(( $(date +%s) - ts )) -lt 1800 ] || return 1
+	cat "$SIMRES"
+}
+
+sim_apply_slot() {
+	local slot="$1" at gpio
+
+	sim_bank_load
+	case "$slot" in ''|*[!0-9]*) log "非法卡位号: $slot"; return 1 ;; esac
+	if [ "$slot" -lt 1 ] || [ "$slot" -gt "$SIM_MAX" ]; then
+		log "卡位 $slot 超出范围（1..$SIM_MAX）"
+		return 1
+	fi
+
+	gpio=$(sim_gpio_level "$slot")
+	if ! sim_set_gpio "$gpio"; then
+		log "cpe-sel0 设置失败，切卡中止"
+		return 1
+	fi
+
+	at=$(cached_at 2>/dev/null)
+	if [ -n "$at" ]; then
+		at_run "$at" "AT^SCICHG=$(sim_scichg "$slot")" 4 >/dev/null
+		sim_hvsst "$at"
+		sim_reset_radio "$at"
+	fi
+
+	rm -f "$STATUS" "$STATEDIR/at"
+	: > "$STATEDIR/sim_applied"
+	return 0
+}
+
+sim_wait_sim() {
+	local limit="${1:-80}" i=0 at pin=""
+
+	while [ "$i" -lt "$limit" ]; do
+		at=$(cached_at 2>/dev/null)
+		if [ -n "$at" ]; then
+			pin=$(at_run "$at" "AT+CPIN?" 4 | tr -d '\r' \
+				| sed -n 's/^+CPIN: *//p' | head -1)
+			[ "$pin" = "READY" ] && { echo READY; return 0; }
+		fi
+		sleep 2
+		i=$((i + 2))
+	done
+	echo "${pin:-}"
+	return 1
+}
+
+sim_reg_stat() {
+	awk -F, '{ s = (NF >= 2) ? $2 : $1; gsub(/[^0-9]/, "", s); if (s != "") print s }'
+}
+
+sim_wait_reg() {
+	local limit="${1:-240}" i=0 at r st
+
+	while [ "$i" -lt "$limit" ]; do
+		at=$(cached_at 2>/dev/null)
+		if [ -n "$at" ]; then
+			r=$(at_run "$at" "AT+CEREG?" 4 | tr -d '\r')
+			st=$(printf '%s\n' "$r" | sed -n 's/^+CEREG: *//p' | sim_reg_stat | tail -1)
+			if [ -z "$st" ]; then
+				r=$(at_run "$at" "AT+CGREG?" 4 | tr -d '\r')
+				st=$(printf '%s\n' "$r" | sed -n 's/^+CGREG: *//p' | sim_reg_stat | tail -1)
+				[ -n "$st" ] || { echo nosupport; return 0; }
+			fi
+			case "$st" in
+			1|5) echo READY; return 0 ;;
+			3)   echo rejected; return 0 ;;
+			esac
+		fi
+		sleep 5
+		i=$((i + 5))
+	done
+	echo timeout
+	return 1
+}
+
+net_probe() {
+	local i=0 netif wait="${1:-0}"
+	netif=$(cat "$STATEDIR/iface" 2>/dev/null)
+	[ -n "$netif" ] || netif=$(find_netif 2>/dev/null)
+	[ -n "$netif" ] || return 1
+
+	while [ "$wait" -gt 0 ]; do
+		ip -4 -o addr show dev "$netif" 2>/dev/null | grep -q 'inet ' && \
+			ip -4 route show default 2>/dev/null | grep -q . && break
+		sleep 3
+		wait=$((wait - 3))
+	done
+
+	ip -4 -o addr show dev "$netif" 2>/dev/null | grep -q 'inet ' || return 1
+	ip -4 route show default 2>/dev/null | grep -q . || return 1
+
+	while [ "$i" -lt 3 ]; do
+		ping -c1 -W2 223.5.5.5 >/dev/null 2>&1 && return 0
+		ping -c1 -W2 119.29.29.29 >/dev/null 2>&1 && return 0
+		sleep 2
+		i=$((i + 1))
+	done
+	return 1
+}
+
+sim_verify() {
+	local prev="$1" want="$2" pin iccid at
+
+	pin=$(sim_wait_sim 80)
+	if [ -z "$pin" ]; then
+		sim_result_write fail "模组复位后没有重新出现" "" 0 0 "$want"
+		return 1
+	fi
+
+	if [ "$pin" != "READY" ]; then
+		log "卡位 $want 切换后 SIM 未就绪（$pin），回滚到卡位 $prev"
+		sim_apply_slot "$prev"
+		uci set c2000-modem.sim.slot="$prev" 2>/dev/null
+		uci commit c2000-modem 2>/dev/null
+		sim_result_write revert "卡位 $want 读不到 SIM（$pin），已自动回滚到卡位 $prev" "" 0 0 "$prev"
+		return 0
+	fi
+
+	at=$(cached_at 2>/dev/null)
+	[ -n "$at" ] && iccid=$(at_run "$at" "AT^ICCID?" 4 | tr -d '\r' \
+		| sed -n 's/.*\^ICCID: *//p' | head -1)
+	modem_dial "$at" 3 180
+	rm -f "$STATUS" "$STATEDIR/at"
+	sim_result_write ok "卡位 $want · $(sim_slot_name "$want") 已就绪" "${iccid:-}" 0 0 "$want"
+	return 0
+}
+
+cmd_siminfo() {
+	local at cfg gpio usim slot iccid pin reg gnum res mode max rounds run=0
+
+	sim_bank_load
+	mode=$(sim_mode_cfg)
+	max="$SIM_MAX"
+	rounds=$(sim_rounds_cfg)
+
+	cfg=$(sim_slot_cfg)
+	at=$(cached_at 2>/dev/null)
+	gpio=$(sim_get_gpio 2>/dev/null)
+	gnum=$(sim_gpio_path 2>/dev/null)
+	usim=""
+	[ -n "$at" ] && usim=$(sim_get_usim "$at" 2>/dev/null)
+	slot=0
+	[ -n "$gpio" ] && [ -n "$usim" ] && slot=$(sim_slot_of "$gpio" "$usim")
+
+	iccid=""; pin=""; reg=""
+	if [ -n "$at" ]; then
+		iccid=$(at_run "$at" "AT^ICCID?" 4 | tr -d '\r' \
+			| sed -n 's/.*\^ICCID: *//p' | head -1)
+		pin=$(at_run "$at" "AT+CPIN?" 4 | tr -d '\r' \
+			| sed -n 's/^+CPIN: *//p' | head -1)
+		reg=$(at_run "$at" "AT+CEREG?" 4 | tr -d '\r' \
+			| sed -n 's/^+CEREG: *//p' | head -1)
+	fi
+
+	if res=$(sim_result_read 2>/dev/null); then :; else res=null; fi
+
+	if [ -f "$STATEDIR/simauto.pid" ]; then
+		local p
+		p=$(cat "$STATEDIR/simauto.pid" 2>/dev/null)
+		[ -n "$p" ] && kill -0 "$p" 2>/dev/null && run=1
+	fi
+
+	printf '{"cfg":%s,"slot":%s,"gpio":"%s","gpioName":"%s","usim":"%s","iccid":"%s","pin":"%s","reg":"%s","mode":%s,"max":%s,"rounds":%s,"autorun":%s,"bank":"%s","result":%s,"cards":%s}\n' \
+		"${cfg:-0}" "${slot:-0}" "${gpio:-}" "${gnum:-}" "${usim:-}" \
+		"$(json_esc "${iccid:-}")" "$(json_esc "${pin:-}")" "$(json_esc "${reg:-}")" \
+		"${mode:-0}" "${max:-0}" "${rounds:-3}" "$run" \
+		"$(json_esc "${SIM_SRC:-内置默认}")" "$res" "$(sim_cards_json)"
+}
+
+cmd_simswitch() {
+	local slot="$1" mode="${2:-}" prev
+
+	sim_bank_load
+	case "$slot" in
+	''|*[!0-9]*) echo '{"ok":false,"msg":"slot 必须是数字"}'; return 1 ;;
+	esac
+	if [ "$slot" -lt 1 ] || [ "$slot" -gt "$SIM_MAX" ]; then
+		echo "{\"ok\":false,\"msg\":\"slot 超出范围（1..$SIM_MAX）\"}"; return 1
+	fi
+
+	[ -n "$mode" ] || mode=$(sim_mode_cfg)
+
+	if sim_auto_running; then
+		echo '{"ok":false,"msg":"自动轮询正在进行，请先点「停止」或等它结束"}'
+		return 1
+	fi
+
+	prev=$(sim_slot_cfg)
+	[ "$prev" = "$slot" ] && { echo "{\"ok\":true,\"slot\":$slot,\"same\":true}"; return 0; }
+
+	if command -v start-stop-daemon >/dev/null 2>&1; then
+		start-stop-daemon -S -b -x /usr/sbin/c2000-modem -- simdo "$prev" "$slot" "$mode" \
+			>/dev/null 2>&1
+	else
+		cmd_simdo "$prev" "$slot" "$mode" >/dev/null 2>&1 &
+	fi
+
+	echo "{\"ok\":true,\"slot\":$slot,\"prev\":$prev,\"mode\":\"$mode\",\"pending\":true}"
+}
+
+cmd_simdo() {
+	local prev="$1" slot="$2" mode="${3:-manual}" pin at iccid
+
+	sim_result_write running "正在切换到卡位 $slot · $(sim_slot_name "$slot")…" "" 0 0 "$slot"
+
+	if ! sim_apply_slot "$slot"; then
+		sim_result_write fail "切换失败（板级开关写不进去）" "" 0 0 "$prev"
+		return 1
+	fi
+
+	uci set c2000-modem.sim.slot="$slot"
+	uci commit c2000-modem
+
+	if [ "$mode" = "auto" ]; then
+		sim_verify "$prev" "$slot"
+		return $?
+	fi
+
+	pin=$(sim_wait_sim 80)
+	at=$(cached_at 2>/dev/null)
+	[ -n "$at" ] && iccid=$(at_run "$at" "AT^ICCID?" 4 | tr -d '\r' \
+		| sed -n 's/.*\^ICCID: *//p' | head -1)
+
+	if [ "$pin" = "READY" ]; then
+		modem_dial "$at" 3 90
+		sim_result_write ok \
+			"已切到卡位 $slot · $(sim_slot_name "$slot")（手动模式，不自动回滚）" \
+			"${iccid:-}" 0 0 "$slot"
+	else
+		sim_result_write fail \
+			"卡位 $slot 的 SIM 未就绪（${pin:-无应答}）。手动模式不自动回滚，请换卡或重新选卡位" \
+			"${iccid:-}" 0 0 "$slot"
+	fi
+	rm -f "$STATUS" "$STATEDIR/at"
+	return 0
+}
+
+cmd_simauto() {
+	local prev rounds max r s pin hit=0 at skip
+
+	sim_bank_load
+	max="$SIM_MAX"
+	rounds=$(sim_rounds_cfg)
+	prev="${1:-$(sim_slot_cfg)}"
+
+	if [ -f "$STATEDIR/simauto.pid" ]; then
+		local old
+		old=$(cat "$STATEDIR/simauto.pid" 2>/dev/null)
+		if [ -n "$old" ] && [ "$old" != "$$" ] && kill -0 "$old" 2>/dev/null; then
+			log "已有自动轮询在跑（pid $old），本实例退出"
+			return 0
+		fi
+	fi
+	echo $$ > "$STATEDIR/simauto.pid"
+	rm -f "$STATEDIR/simauto.stop"
+	sim_result_write running "正在准备自动轮询…" "" 0 "$rounds" "$prev"
+
+	log "自动轮询开始：卡位 1..$max，最多 $rounds 轮，起始卡位 $prev"
+
+	for r in $(seq 1 "$rounds"); do
+		for s in $(seq 1 "$max"); do
+			if [ -f "$STATEDIR/simauto.stop" ]; then
+				log "收到停止信号，中止轮询"
+				sim_result_write fail "轮询已手动停止" "" "$r" "$rounds" "$(sim_slot_cfg)"
+				rm -f "$STATEDIR/simauto.pid"
+				return 0
+			fi
+
+			sim_result_write running \
+				"第 $r/$rounds 轮 · 正在尝试卡位 $s · $(sim_slot_name "$s")" \
+				"" "$r" "$rounds" "$s"
+			log "轮询 第 $r 轮 卡位 $s（$(sim_slot_name "$s")）"
+
+			skip=0
+			if [ "$r" = "1" ] && [ "$s" = "$prev" ] && \
+				[ "$(sim_gpio_level "$s")" = "$(sim_get_gpio 2>/dev/null)" ]; then
+				if [ "$(sim_wait_reg 15)" = "READY" ]; then
+					skip=1
+				fi
+			fi
+			if [ "$skip" = "1" ]; then
+				log "卡位 $s 就是轮询前的卡位（引脚已对、已注册），跳过射频复位"
+				rm -f "$STATUS"
+			else
+				sim_apply_slot "$s" || { sleep 3; continue; }
+			fi
+
+			pin=$(sim_wait_sim 60)
+			if [ "$pin" = "READY" ]; then
+				at=$(cached_at 2>/dev/null)
+				modem_dial "$at" 3 90
+				if net_probe 30; then
+					uci set c2000-modem.sim.slot="$s"
+					uci commit c2000-modem
+					rm -f "$STATUS" "$STATEDIR/at"
+					sim_result_write ok \
+						"第 $r 轮找到可用卡位 $s · $(sim_slot_name "$s")" \
+						"" "$r" "$rounds" "$s"
+					log "轮询成功：卡位 $s（第 $r 轮）"
+					hit=1
+					break 2
+				fi
+				log "卡位 $s SIM READY 但上不了网，继续下一张"
+			else
+				log "卡位 $s SIM 未就绪（${pin:-无应答}），继续下一张"
+			fi
+		done
+		sleep 3
+	done
+
+	if [ "$hit" = "0" ]; then
+		log "自动轮询 $rounds 轮全失败，回滚到卡位 $prev"
+		sim_apply_slot "$prev"
+		uci set c2000-modem.sim.slot="$prev"
+		uci commit c2000-modem
+		if [ "$(sim_wait_sim 60)" = "READY" ]; then
+			modem_dial "$(cached_at 2>/dev/null)" 3 90
+		fi
+		rm -f "$STATUS" "$STATEDIR/at"
+		sim_result_write fail \
+			"已轮询 $rounds 轮，没有找到能上网的卡，已回到卡位 $prev · $(sim_slot_name "$prev")" \
+			"" "$rounds" "$rounds" "$prev"
+	fi
+
+	rm -f "$STATEDIR/simauto.pid"
+	return 0
+}
+
+sim_auto_running() {
+	local p
+	[ -f "$STATEDIR/simauto.pid" ] || return 1
+	p=$(cat "$STATEDIR/simauto.pid" 2>/dev/null)
+	[ -n "$p" ] && kill -0 "$p" 2>/dev/null
+}
+
+cmd_simstop() {
+	: > "$STATEDIR/simauto.stop"
+	echo '{"ok":true,"stopping":true}'
+}
+
+cmd_simsetmode() {
+	case "${1:-}" in
+	0|1) ;;
+	*) echo '{"ok":false,"msg":"mode 只能是 0 或 1"}'; return 1 ;;
+	esac
+	uci set c2000-modem.sim.mode="$1"
+	uci commit c2000-modem
+	echo "{\"ok\":true,\"mode\":$1}"
+}
+
+sim_auto_maybe() {
+	[ "$(sim_mode_cfg)" = "0" ] || return 0
+
+	sim_auto_running && return 0
+	rm -f "$STATEDIR/simauto.pid"
+
+	local up
+	up=$(cut -d. -f1 /proc/uptime 2>/dev/null)
+	case "$up" in ''|*[!0-9]*) up=0 ;; esac
+	[ "$up" -ge 120 ] || return 0
+
+	net_probe 30 && return 0
+
+	local last now cd
+	cd=$(sim_cooldown_cfg)
+	last=$(cat "$STATEDIR/simauto.last" 2>/dev/null)
+	case "$last" in ''|*[!0-9]*) last=0 ;; esac
+	now=$(date +%s)
+	[ $((now - last)) -lt "$cd" ] && return 0
+
+	log "自动模式 + 检测到无网（冷却已过），启动卡位轮询"
+	echo "$now" > "$STATEDIR/simauto.last"
+
+	if command -v start-stop-daemon >/dev/null 2>&1; then
+		start-stop-daemon -S -b -x /usr/sbin/c2000-modem -- simauto "$(sim_slot_cfg)" \
+			>/dev/null 2>&1
+	else
+		cmd_simauto "$(sim_slot_cfg)" >/dev/null 2>&1 &
+	fi
+	return 0
+}
+
+cmd_switch() {
+	case "$1" in
+	sd)
+		fw_setenv boot_system 1 && fw_setenv boot_from_sd 1 || { echo '{"ok":false,"msg":"fw_setenv failed"}'; return 1; }
+		echo '{"ok":true,"next":"sd"}'
+		;;
+	nor)
+		fw_setenv boot_system 0 && fw_setenv boot_from_sd 0 || { echo '{"ok":false,"msg":"fw_setenv failed"}'; return 1; }
+		echo '{"ok":true,"next":"nor"}'
+		;;
+	*)
+		echo '{"ok":false,"msg":"usage: switch sd|nor"}'
+		return 1
+		;;
+	esac
+}
+
+sms_no_modem() {
+	printf '{"ok":false,"no_modem":true,"msg":"未检测到 5G 模组（AT 口不可用），无法收发短信"}\n'
+}
+
+sms_port() {
+	local at
+	at=$(cached_at 2>/dev/null)
+	[ -n "$at" ] && [ -c "$at" ] || return 1
+	echo "$at"
+}
+
+sms_lock_run() {
+	mkdir -p /var/lock
+	(
+		exec 200>/var/lock/c2000-at.lock 2>/dev/null
+		flock -x 200 2>/dev/null
+		/usr/bin/c2000-sms "$@"
+	)
+}
+
+sms_enabled() {
+	local v
+
+	v=$(uci -q get c2000-modem.sms.enable 2>/dev/null)
+	case "$v" in 1|on|true|yes|enabled) echo 1 ;; *) echo 0 ;; esac
+}
+
+sms_set_enabled() {
+	uci -q set c2000-modem.sms.enable="$1" 2>/dev/null
+	uci -q commit c2000-modem 2>/dev/null
+}
+
+sms_ims_state() {
+	local at out cav=0 cir=0 v
+
+	at=$(sms_port) || { echo "0 0"; return 0; }
+	out=$(at_run "$at" "AT+CAVIMS?" 2 2>/dev/null | tr -d "\r")
+	v=$(printf '%s\n' "$out" | sed -n 's/^+CAVIMS: *\([0-9]*\).*/\1/p' | tail -n 1)
+	case "$v" in 1) cav=1 ;; esac
+	out=$(at_run "$at" "AT+CIREG?" 2 2>/dev/null | tr -d "\r")
+	v=$(printf '%s\n' "$out" | sed -n 's/^+CIREG: *[0-9]*, *\([0-9]*\).*/\1/p' | tail -n 1)
+	case "$v" in 1) cir=1 ;; esac
+	echo "$cav $cir"
+}
+
+sms_apply_ims() {
+	local v="$1" at out
+
+	at=$(sms_port) || return 1
+	if [ "$v" = "1" ]; then
+		at_run "$at" "AT+CNMI=2,1,2,2,0" 2 >/dev/null 2>&1
+		at_run "$at" "AT+CMGF=0" 2 >/dev/null 2>&1
+		at_run "$at" "AT+CPMS=\"ME\",\"ME\",\"ME\"" 2 >/dev/null 2>&1
+	fi
+	at_run "$at" "AT+CAVIMS=$v" 3 >/dev/null 2>&1
+	out=$(at_run "$at" "AT+CAVIMS?" 2 2>/dev/null | tr -d "\r")
+	printf '%s\n' "$out" | grep -q "^+CAVIMS: *$v" || return 1
+	return 0
+}
+
+sms_slot_stype() {
+	local s t
+
+	s=$(sim_slot_cfg)
+	t=$(echo "$SIM_STYPE" | cut -d, -f"$s" | tr -cd '0-9')
+	[ -n "$t" ] || t=0
+	echo "$t"
+}
+
+cmd_smsinfo() {
+	local at out used total en cav=0 cir=0 st
+
+	en=$(sms_enabled)
+	at=$(sms_port) || {
+		printf '{"ok":true,"supported":true,"modem":false,"enabled":%s,"cavims":0,"ims":0,"msg":"未检测到 5G 模组（AT 口不可用）"}\n' "$en"
+		return 0
+	}
+	out=$(at_run "$at" "AT+CPMS?" 2)
+	used=$(printf '%s\n' "$out" | sed -n 's/.*+CPMS: *"[^"]*",\([0-9][0-9]*\),\([0-9][0-9]*\).*/\1/p' | head -n 1)
+	total=$(printf '%s\n' "$out" | sed -n 's/.*+CPMS: *"[^"]*",\([0-9][0-9]*\),\([0-9][0-9]*\).*/\2/p' | head -n 1)
+	case "$used" in ''|*[!0-9]*) used=0 ;; esac
+	case "$total" in ''|*[!0-9]*) total=100 ;; esac
+	if [ "$en" = "1" ]; then
+		st=$(sms_ims_state)
+		cav=${st% *}
+		cir=${st#* }
+	fi
+	printf '{"ok":true,"supported":true,"modem":true,"port":"%s","storage":"ME","used":%s,"total":%s,"enabled":%s,"cavims":%s,"ims":%s}\n' "$at" "$used" "$total" "$en" "$cav" "$cir"
+}
+
+cmd_smslist() {
+	local at out
+	at=$(sms_port) || { sms_no_modem; return 1; }
+	out=$(sms_lock_run list "$at" 8000 2>/dev/null)
+	[ -n "$out" ] || out='{"ok":false,"msg":"c2000-sms 无输出"}'
+	printf '%s\n' "$out"
+}
+
+cmd_smsread() {
+	local idx="$1" at out
+	case "$idx" in ''|*[!0-9]*) printf '{"ok":false,"msg":"短信索引不正确"}\n'; return 1 ;; esac
+	at=$(sms_port) || { sms_no_modem; return 1; }
+	out=$(sms_lock_run read "$at" "$idx" 6000 2>/dev/null)
+	[ -n "$out" ] || out='{"ok":false,"msg":"c2000-sms 无输出"}'
+	printf '%s\n' "$out"
+}
+
+cmd_smssend() {
+	local num="$1" text="$2" at out
+	[ -n "$num" ] || { printf '{"ok":false,"msg":"请填写收件号码"}\n'; return 1; }
+	[ -n "$text" ] || { printf '{"ok":false,"msg":"短信内容不能为空"}\n'; return 1; }
+	at=$(sms_port) || { sms_no_modem; return 1; }
+	out=$(sms_lock_run send "$at" 20000 "$num" "$text" 2>/dev/null)
+	[ -n "$out" ] || out='{"ok":false,"msg":"c2000-sms 无输出"}'
+	printf '%s\n' "$out"
+}
+
+cmd_smsdel() {
+	local at out ids i
+	ids=$(printf '%s ' "$@" | tr ',' ' ')
+	set -- $ids
+	[ "$#" -ge 1 ] || { printf '{"ok":false,"msg":"缺少短信索引"}\n'; return 1; }
+	for i in "$@"; do
+		case "$i" in ''|*[!0-9]*) printf '{"ok":false,"msg":"短信索引不正确"}\n'; return 1 ;; esac
+	done
+	at=$(sms_port) || { sms_no_modem; return 1; }
+	out=$(sms_lock_run del "$at" "$@" 2>/dev/null)
+	[ -n "$out" ] || out='{"ok":false,"msg":"c2000-sms 无输出"}'
+	printf '%s\n' "$out"
+}
+
+cmd_smsswitch() {
+	local v="$1" slot stype prev out at
+
+	case "$1" in
+	1|on|true|yes|enable|enabled) v=1 ;;
+	0|off|false|no|disable|disabled) v=0 ;;
+	*) printf '{"ok":false,"msg":"参数只能是 0（关）或 1（开）"}\n'; return 1 ;;
+	esac
+	at=$(sms_port) || { sms_no_modem; return 1; }
+	if [ "$v" = "1" ]; then
+		slot=$(sim_slot_cfg)
+		stype=$(sms_slot_stype)
+		if [ "$stype" != "0" ]; then
+			printf '{"ok":false,"msg":"当前卡位 %s 是内置卡（stype=%s），只有外置卡槽的 SIM 卡支持开启短信"}\n' "$slot" "$stype"
+			return 1
+		fi
+	fi
+	prev=$(sms_enabled)
+	sms_set_enabled "$v"
+	if sms_apply_ims "$v"; then
+		out=$(sms_ims_state)
+		printf '{"ok":true,"enable":%s,"cavims":%s,"ims":%s}\n' "$v" "${out% *}" "${out#* }"
+		return 0
+	fi
+	sms_set_enabled "$prev"
+	printf '{"ok":false,"enable":%s,"msg":"模组未确认 AT+CAVIMS=%s（请检查 5G 模组 AT 口后重试）"}\n' "$prev" "$v"
+	return 1
+}
+
+if [ -z "${C2000_LIB_ONLY:-}" ]; then
+case "$1" in
+	status)    cmd_status ;;
+	iface)     find_netif ;;
+	atport)    find_at ;;
+	daemon)    cmd_daemon ;;
+	ensure)    ensure_iface ;;
+	reconnect) cmd_reconnect ;;
+	at)        shift; port=$(cached_at) || exit 1; at_run "$port" "$*" 4 | tr -d '\r' ;;
+	switch)    shift; cmd_switch "$@" ;;
+	siminfo)   cmd_siminfo ;;
+	simcards)  sim_cards_json ;;
+	simswitch) shift; cmd_simswitch "$@" ;;
+	simdo)     shift; cmd_simdo "$@" ;;
+	simverify) shift; sim_verify "$@" ;;
+	simauto)   shift; cmd_simauto "$@" ;;
+	simstop)   cmd_simstop ;;
+	simsetmode) shift; cmd_simsetmode "$@" ;;
+	simprobe)  net_probe && echo '{"ok":true}' || echo '{"ok":false}' ;;
+	smsinfo)   cmd_smsinfo ;;
+	smslist)   cmd_smslist ;;
+	smsread)   shift; cmd_smsread "$@" ;;
+	smssend)   shift; cmd_smssend "$@" ;;
+	smsdel)    shift; cmd_smsdel "$@" ;;
+	smsswitch) shift; cmd_smsswitch "$@" ;;
+	led)       shift; refresh_status >/dev/null 2>&1 ;;
+	*)
+		sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'
+		exit 1
+		;;
+esac
+fi

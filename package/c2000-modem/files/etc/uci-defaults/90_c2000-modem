@@ -1,4 +1,14 @@
 #!/bin/sh
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+if ! uci -q get c2000-modem.sms >/dev/null 2>&1; then
+	uci -q set c2000-modem.sms=sms
+	uci -q set c2000-modem.sms.enable='0'
+	uci -q commit c2000-modem
+fi
+if ! ywrt_is_ultra; then
+	rm -f /etc/fw_env.config
+	exit 0
+fi
 
 uci -q get network.wwan >/dev/null || {
 	uci set network.wwan=interface

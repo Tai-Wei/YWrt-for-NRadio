@@ -414,7 +414,44 @@ function setup_wpad(data, cur_dev, phy) {
 }
 
 /**
- * Clear the per-PHY wpad configuration while retaining driver-created netdevs.
+ * YWrt: C2000Pro+ (hcmt,wt9174 / nradio,c2000pro) runs the AP straight from
+ * the driver (mt_wifi MT7981B). Ultra/Max (MT7992 Wi-Fi 7) keep the stock
+ * hostapd-driven AP path.
+ */
+function is_proplus_board() {
+    let b = trim(fs.readfile("/tmp/sysinfo/board_name") || "");
+
+    if (!b)
+        b = fs.readfile("/proc/device-tree/compatible") || "";
+
+    return index(b, "hcmt,wt9174") >= 0 || index(b, "nradio,c2000pro") >= 0;
+}
+
+/**
+ * Radio slot of an L1 device inside its PHY.
+ *
+ * Every band of a DBDC chip shares one wiphy, so a band is addressed as
+ * radio N of that PHY (BN(N - 1)). Addressing the real slot keeps one
+ * band's teardown/setup from wiping the config of its siblings.
+ *
+ * @param {Object} dev - L1 device descriptor.
+ * @returns {number|null} radio index, or null when it cannot be derived.
+ */
+function radio_index(dev) {
+    if (!is_proplus_board())
+        return null;
+
+    let sub = dev?.subidx;
+    if (sub == null)
+        return null;
+
+    sub = int(sub);
+    return (sub > 0) ? sub - 1 : null;
+}
+
+/**
+ * Clear the wpad configuration of a single radio while retaining
+ * driver-created netdevs. Sibling bands on the same PHY keep running.
  *
  * @param {Object} dev - L1 device descriptor.
  */
@@ -423,8 +460,12 @@ function teardown_wpad(dev) {
     if (!phy)
         return;
 
-    let hostapd_request = { phy, radio: -1, config: "" };
-    let supplicant_request = { phy, radio: -1, config: [] };
+    let radio = radio_index(dev);
+    if (radio == null)
+        radio = -1;
+
+    let hostapd_request = { phy, radio, config: "" };
+    let supplicant_request = { phy, radio, config: [] };
 
     if (global.ubus.list('hostapd'))
         global.ubus.call('hostapd', 'config_set', hostapd_request);
@@ -433,9 +474,153 @@ function teardown_wpad(dev) {
         global.ubus.call('wpa_supplicant', 'config_set', supplicant_request);
 }
 
+/*
+ * YWRT: libiwinfo reports SSID, encryption and channel from the hostapd
+ * config text in /var/run/hostapd-<phy>.conf. This driver runs the AP from
+ * the DAT itself (see handle_setup), so nothing generates that file.
+ * Compose the same text with wifi-scripts for iwinfo only - one part file
+ * per band - and merge every band of the PHY into that path. The text is
+ * never handed to the hostapd daemon.
+ */
+const IWINFO_CONF_BANDS = [ "2g", "5g", "6g" ];
+
+function iwinfo_conf_part(phy, band) {
+    return `/var/run/hostapd-${phy}.iwinfo-${band}.conf`;
+}
+
+function iwinfo_conf_fold(part) {
+    /*
+     * Move the PHY-wide header behind the interface line: libiwinfo matches
+     * device options (hw_mode, channel, ...) per interface section.
+     */
+    let text = fs.readfile(part);
+    if (!text)
+        return null;
+
+    let lines = split(text, '\n');
+    let at = -1;
+
+    for (let i = 0; i < length(lines); i++) {
+        if (match(lines[i], /^(interface|bss)=/)) {
+            at = i;
+            break;
+        }
+    }
+
+    if (at < 0)
+        return null;
+
+    let m = match(lines[at], /^(interface|bss)=(.+)$/);
+    if (!m)
+        return null;
+
+    let block = `interface=${m[2]}\n`;
+
+    for (let i = 0; i < at; i++)
+        if (length(lines[i]))
+            block += lines[i] + '\n';
+
+    for (let i = at + 1; i < length(lines); i++)
+        if (length(lines[i]))
+            block += lines[i] + '\n';
+
+    return block;
+}
+
+function iwinfo_conf_merge(phy) {
+    let merged = '';
+
+    for (let band in IWINFO_CONF_BANDS) {
+        let part = iwinfo_conf_part(phy, band);
+
+        if (fs.stat(part))
+            merged += iwinfo_conf_fold(part) ?? '';
+    }
+
+    let target = `/var/run/hostapd-${phy}.conf`;
+
+    if (length(merged))
+        fs.writefile(target, merged);
+    else if (fs.stat(target))
+        fs.unlink(target);
+}
+
+function update_iwinfo_conf(data, cur_dev, phy) {
+    let band = data.config.band;
+
+    if (!phy || !band)
+        return;
+
+    let part = iwinfo_conf_part(phy, band);
+    let ap_items = [];
+
+    for (let idx, iface in data.interfaces) {
+        if (iface.mtwifi_ifname && iface.config.mode == "ap")
+            push(ap_items, {
+                iface,
+                key: iface.name || iface.mtwifi_ifname,
+                existing_netdev: iface.mtwifi_ifname == cur_dev.main_ifname
+            });
+    }
+
+    if (length(ap_items)) {
+        let wdata = prepare_wpad_data(data, ap_items, phy);
+        wdata.phy = phy;
+        wdata.vif_phy_suffix = `.iwinfo-${band}`;
+
+        let res = hostapd.write_config(wdata);
+
+        if (res?.has_ap) {
+            iwinfo_conf_merge(phy);
+            return;
+        }
+    }
+
+    if (fs.stat(part))
+        fs.unlink(part);
+
+    iwinfo_conf_merge(phy);
+}
+
+function clear_iwinfo_conf(devname, dev) {
+    let phy = dev ? driver.phy_from_ifname(dev.main_ifname) : null;
+    let band = devname ? uci.cursor().get("wireless", devname, "band") : null;
+
+    if (!phy || !band)
+        return;
+
+    let part = iwinfo_conf_part(phy, band);
+
+    if (fs.stat(part))
+        fs.unlink(part);
+
+    iwinfo_conf_merge(phy);
+}
+
 // ==========================================
 //              SETUP
 // ==========================================
+/**
+ * YWRT: profile path of the sibling band on the same PHY.
+ *
+ * @param {Object} dev - L1 device descriptor.
+ * @param {Object} all_devs - L1 device map.
+ * @returns {string|null} Sibling profile path, or null when there is none.
+ */
+function sibling_band_profile_path(dev, all_devs) {
+    for (let devname, sibling in all_devs) {
+        if (sibling.INDEX != dev.INDEX ||
+            sibling.mainidx != dev.mainidx ||
+            sibling.subidx == dev.subidx ||
+            !sibling.profile_path)
+            continue;
+
+        return sibling.profile_path;
+    }
+
+    return null;
+}
+
 /**
  * Resolve one L1 device's card wrapper to its band DAT path.
  *
@@ -464,6 +649,21 @@ function resolve_band_profile_path(dev, all_devs) {
 
         if (profile_path)
             return profile_path;
+    }
+
+    /*
+     * YWRT: fall back to the sibling band's DAT.
+     *
+     * The driver consumes the l1profile profile list in reversed band order:
+     * band0 (rai0) is fed b1 and band1 (ra0) is fed b0. Converting into this
+     * device's own entry therefore writes settings into the band that reads
+     * the other file, and the band that reads ours keeps its stale/default
+     * values (default SSID, 2.4G channel on a 5G radio).
+     */
+    if (is_proplus_board()) {
+        let peer = sibling_band_profile_path(dev, all_devs);
+
+        return peer || dev.profile_path;
     }
 
     return dev.profile_path;
@@ -495,6 +695,8 @@ function handle_setup(data) {
         // Disabled radios still complete setup after removing stale runtime state.
         if (cur_dev) {
             teardown_wpad(cur_dev);
+            if (is_proplus_board())
+                clear_iwinfo_conf(cur_devname, cur_dev);
             cfg.down(cur_devname, all_devs);
         }
 
@@ -502,7 +704,6 @@ function handle_setup(data) {
         l1.close();
         return;
     }
-
 
     if (!cur_dev) {
         netifd.setup_failed("DEVICE_NOT_FOUND");
@@ -518,6 +719,19 @@ function handle_setup(data) {
 
     cur_dev.profile_path = resolve_band_profile_path(cur_dev, all_devs);
 
+    /*
+     * Pin this band to its own radio slot of the shared PHY. Without this
+     * every band is registered as radio -1 (the whole PHY), so the second
+     * band's setup replaces the first band's hostapd config and only one
+     * band can survive.
+     */
+    if (is_proplus_board() && data.config.radio == null) {
+        let band_radio = radio_index(cur_dev);
+
+        if (band_radio != null)
+            data.config.radio = band_radio;
+    }
+
     // inject cur_devname into UCI cfg data
     // UCI doesnt contain this key
     data.device = cur_devname;
@@ -531,7 +745,6 @@ function handle_setup(data) {
 
     let ap_idx = 0;
     let apcli_idx = 0;
-
 
     /*****       Validate and assign vifs      *******/
 
@@ -598,8 +811,27 @@ function handle_setup(data) {
     }
 
     /*****          Set up vifs        *******/
-    // Configure DAT and wpad for the active interfaces.
-    if (!wpad_enabled()) {
+    /*
+     * YWRT: let the driver own the AP instead of hostapd.
+     *
+     * mt_wifi allocates bcn_buf.BeaconPkt only from UpdateBeaconHandler() with
+     * reason BCN_UPDATE_INIT, and that path bails out while
+     * WDEV_BSS_STATE(wdev) < BSS_READY. hostapd's CFG80211_OpsStartAp raises
+     * the BSS state to BSS_READY as its very last statement, so the
+     * CFG80211_UpdateBeacon() call before it finds a NULL BeaconPkt, returns
+     * early and never programs a beacon into the firmware.
+     *
+     * Bringing the main interface up runs wdev_do_linkup() ->
+     * UpdateBeaconHandler(INIT), which allocates the beacon buffer and starts
+     * the AP straight from the DAT (SSID, key, channel, bandwidth) - exactly
+     * the way the stock firmware drives mt_wifi.
+     *
+     * cfg.setup() writes the DAT and brings the main interface up, so there is
+     * nothing left for hostapd to do on this radio.
+     */
+    let proplus = is_proplus_board();
+
+    if (!proplus && !wpad_enabled()) {
         netifd.setup_failed("WPAD_NOT_FOUND");
         l1.close();
         return;
@@ -613,7 +845,10 @@ function handle_setup(data) {
         return;
     }
 
-    if (!setup_wpad(data, cur_dev, phy)) {
+    if (proplus) {
+        // YWRT: publish iwinfo metadata for the driver-owned AP.
+        update_iwinfo_conf(data, cur_dev, phy);
+    } else if (!setup_wpad(data, cur_dev, phy)) {
         teardown_wpad(cur_dev);
         driver.ifdown(cur_dev.main_ifname);
         l1.close();
@@ -634,8 +869,11 @@ function handle_teardown() {
     let all_devs = l1.getall();
     let cur_dev = cur_devname ? all_devs[cur_devname] : null;
 
-    if (cur_dev)
+    if (cur_dev) {
         teardown_wpad(cur_dev);
+        if (is_proplus_board())
+            clear_iwinfo_conf(cur_devname, cur_dev);
+    }
 
     // netifd removes vifs. This path only clears driver and wpad state.
     // TODO: teardown logic may still be buggy when primary band is shutdown

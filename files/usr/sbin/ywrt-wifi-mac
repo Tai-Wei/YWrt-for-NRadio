@@ -1,0 +1,17 @@
+#!/bin/sh
+OFF="${1:-2}"
+
+IPKG_INSTROOT=
+export IPKG_INSTROOT
+
+. /lib/functions.sh
+. /lib/functions/system.sh
+
+PART=$(find_mtd_part bdinfo)
+[ -n "$PART" ] || exit 1
+
+BASE=$(strings "$PART" 2>/dev/null | sed -n 's/.*fac_mac *= *//p' | head -n 1)
+BASE=$(macaddr_canonicalize "$BASE")
+[ -n "$BASE" ] || exit 1
+
+macaddr_add "$BASE" "$OFF"

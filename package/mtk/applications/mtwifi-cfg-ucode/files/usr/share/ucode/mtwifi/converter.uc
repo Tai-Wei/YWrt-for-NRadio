@@ -17,8 +17,21 @@
  */
 'use strict';
 
+import * as fs from 'fs';
+
 import { defs } from 'mtwifi.defaults';
 import { set_indexed_value } from 'datconf';
+
+// YWrt: Pro+ (hcmt,wt9174 / nradio,c2000pro) 2.4G uses one BSS slot; other
+// boards (Ultra/Max, MT7992) keep the driver's full MBSSID capacity.
+function is_proplus_board() {
+    let b = trim(fs.readfile("/tmp/sysinfo/board_name") || "");
+
+    if (!b)
+        b = fs.readfile("/proc/device-tree/compatible") || "";
+
+    return index(b, "hcmt,wt9174") >= 0 || index(b, "nradio,c2000pro") >= 0;
+}
 
 // ==========================================
 // Helper Functions
@@ -196,7 +209,12 @@ export function convert(uci_cfg) {
 
 	// BssidNum is the MBSSID slot capacity used by cfg80211 add_virtual_intf.
 	// Keep it stable so hostapd can add/remove ext BSS without module reload.
-	let bssid_count = defs.MAX_MBSSID;
+	//
+	// YWRT: the 2.4G band carries exactly one BSS on this board. Keeping its
+	// slot capacity at 1 pins DBDC_card0 to the 16 + 1 layout the driver
+	// expects; writing 16 there makes the next boot allocate 16 + 16 slots,
+	// which crosses the two bands (5G dies, 2.4G inherits the 5G channel).
+	let bssid_count = (is_proplus_board() && conf.band == "2g") ? 1 : defs.MAX_MBSSID;
 	dat.BssidNum = bssid_count;
 
 	// ------------------------------------------

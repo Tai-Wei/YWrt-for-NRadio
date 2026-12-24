@@ -1,4 +1,6 @@
 #!/bin/sh
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+ywrt_is_ultra || exit 0
 TAG=c2000-mac
 log() { logger -t "$TAG" "$*" 2>/dev/null; echo "$TAG: $*" >&2; }
 

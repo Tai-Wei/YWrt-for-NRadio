@@ -9,3 +9,6 @@ config sim 'sim'
 
 config modem 'modem'
 	option apn 'cmnet'
+
+config sms 'sms'
+	option enable '0'

@@ -1,0 +1,278 @@
+#!/bin/sh /etc/rc.common
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+if ! ywrt_is_proplus; then
+	logger -t c2000-modem-boot "skip: board=$(ywrt_board)（SIM 卡槽 GPIO 仅 pro+）"
+	exit 0
+fi
+
+START=19
+
+EXTRA_COMMANDS="setsim simstatus"
+EXTRA_HELP="	setsim <1|2|3>	切换 SIM 卡槽（1/2/3）
+	simstatus	显示当前卡槽与对应 GPIO 编号"
+
+SIM_CONF=/etc/ywrt-modem.sim
+SEL0_PIN=23
+SEL1_PIN=24
+PWR_PIN=25
+
+BDINFO_CPESEL_DEFAULT="1/3/11-1,10-1,01-2//0,0,4/0:1:1,0:1:1,0:27:0"
+
+bdinfo_cpesel() {
+	local line="" dev
+
+	for dev in /dev/mtd3ro /dev/mtdblock3; do
+		[ -r "$dev" ] || continue
+		line=$(dd if="$dev" bs=4096 count=8 2>/dev/null | tr '\0' '\n' \
+			| sed -n 's/^cpesel[[:space:]]*=[[:space:]]*//p' | head -n 1)
+		[ -n "$line" ] && break
+	done
+	[ -n "$line" ] || line="$BDINFO_CPESEL_DEFAULT"
+	echo "$line"
+}
+
+sim_gval_of() {
+	local gv
+
+	gv=$(bdinfo_cpesel | cut -d/ -f3 | cut -d, -f"$1")
+	case "$gv" in
+	[01][01]-[1-2]) ;;
+	*) gv=$(echo "$BDINFO_CPESEL_DEFAULT" | cut -d/ -f3 | cut -d, -f"$1") ;;
+	esac
+	echo "$gv"
+}
+
+find_base() {
+	local c
+	for c in /sys/class/gpio/gpiochip*; do
+		[ -r "$c/label" ] || continue
+		if [ "$(cat "$c/label" 2>/dev/null)" = "pinctrl_moore" ]; then
+			cat "$c/base"
+			return 0
+		fi
+	done
+	for c in /sys/class/gpio/gpiochip*; do
+		if [ -r "$c/base" ]; then
+			cat "$c/base"
+			return 0
+		fi
+	done
+	return 1
+}
+
+gpio_out() {
+	local pin="$1" val="$2"
+
+	[ -d "/sys/class/gpio/gpio$pin" ] || echo "$pin" > /sys/class/gpio/export 2>/dev/null
+	[ -d "/sys/class/gpio/gpio$pin" ] || return 1
+	echo out > "/sys/class/gpio/gpio$pin/direction" 2>/dev/null
+	echo "$val" > "/sys/class/gpio/gpio$pin/value" 2>/dev/null
+	return 0
+}
+
+pwr_gpio() {
+	local base pin
+
+	base=$(find_base) || return 1
+	pin=$((base + PWR_PIN))
+	gpio_out "$pin" "$1"
+}
+
+sim_apply() {
+	local n="$1" base sel0 sel1 gv bits
+
+	base=$(find_base) || {
+		logger -t c2000-modem-boot "gpio chip not found"
+		return 1
+	}
+	sel0=$((base + SEL0_PIN))
+	sel1=$((base + SEL1_PIN))
+
+	case "$n" in ''|*[!0-9]*) n=1 ;; esac
+	[ "$n" -ge 1 ] 2>/dev/null || n=1
+	gv=$(sim_gval_of "$n")
+	case "$gv" in [01][01]-[1-2]) ;; *) n=1; gv=$(sim_gval_of 1) ;; esac
+	bits=${gv%%-*}
+	gpio_out "$sel1" "$(echo "$bits" | cut -c1)"
+	gpio_out "$sel0" "$(echo "$bits" | cut -c2)"
+
+	echo "$sel0" > /tmp/cpe-sel0.gpio
+	echo "$sel1" > /tmp/cpe-sel1.gpio
+	echo "$n" > "$SIM_CONF"
+
+	logger -t c2000-modem-boot "sim=$n sel0=gpio$sel0 sel1=gpio$sel1"
+}
+
+simslot_of() {
+	local gv
+
+	gv=$(sim_gval_of "$1")
+	case "${gv##*-}" in 1|2) echo "${gv##*-}" ;; *) echo 1 ;; esac
+}
+
+simslot_send() {
+	local n="${1:-1}" slot port sent=""
+
+	slot=$(simslot_of "$n")
+	for port in $(at_ports); do
+		if printf 'AT^SIMSLOT=%s\r' "$slot" > "$port" 2>/dev/null; then
+			sent="$sent $port"
+		fi
+	done
+	if [ -n "$sent" ]; then
+		logger -t c2000-modem-boot "simslot: AT^SIMSLOT=$slot ->$sent (sim=$n)"
+		return 0
+	fi
+	logger -t c2000-modem-boot "simslot: 无 AT 口，AT^SIMSLOT=$slot 未发送 (sim=$n)"
+	return 1
+}
+
+at_ports() {
+	local t p
+
+	for t in /sys/class/tty/ttyUSB*; do
+		[ -e "$t/device" ] || continue
+		p=$(readlink -f "$t/device" 2>/dev/null)
+		case "$p" in
+		*/2-1:1.2/*|*/2-1:1.5/*)
+			echo "/dev/$(basename "$t")"
+			;;
+		esac
+	done
+}
+
+sms_boot_apply() {
+	local port en
+
+	en=$(uci -q get c2000-modem.sms.enable 2>/dev/null)
+	[ "$en" = "1" ] || return 0
+	port=$(at_ports | head -1)
+	[ -n "$port" ] && [ -x /usr/bin/c2000-at ] || return 0
+	sleep 1
+	/usr/bin/c2000-at "$port" run 3000 'AT+CNMI=2,1,2,2,0' >/dev/null 2>&1
+	/usr/bin/c2000-at "$port" run 3000 'AT+CMGF=0' >/dev/null 2>&1
+	/usr/bin/c2000-at "$port" run 3000 'AT+CPMS="ME","ME","ME"' >/dev/null 2>&1
+	/usr/bin/c2000-at "$port" run 3000 'AT+CAVIMS=1' >/dev/null 2>&1
+	logger -t c2000-modem-boot "sms: 已下发 AT+CAVIMS=1（短信开关开启）"
+}
+
+modem_reset_boot() {
+	local i=0 tries=0 j=0 port n=""
+
+	while [ -z "$(at_ports)" ] && [ $i -lt 60 ]; do
+		sleep 1
+		i=$((i + 1))
+	done
+	if [ -z "$(at_ports)" ]; then
+		logger -t c2000-modem-boot "modem-reset: 模组未枚举（无 AT 口 ttyUSB），放弃"
+		return 0
+	fi
+
+	n=$(cat "$SIM_CONF" 2>/dev/null | tr -d '\r\n')
+	simslot_send "${n:-1}"
+	sleep 1
+
+	port=$(at_ports | head -1)
+	if [ -n "$port" ] && [ -x /usr/bin/c2000-at ]; then
+		( /usr/bin/c2000-at "$port" probe 4000 >/dev/null 2>&1 ) &
+	fi
+
+	j=0
+	while [ $j -lt 60 ]; do
+		if [ "$(cat /sys/class/net/usb0/carrier 2>/dev/null)" = "1" ]; then
+			logger -t c2000-modem-boot "modem-reset: usb0 自行上载波（${j}s），无需复位"
+			sms_boot_apply
+			return 0
+		fi
+		sleep 1
+		j=$((j + 1))
+	done
+
+	while [ $tries -lt 3 ]; do
+		tries=$((tries + 1))
+		for port in $(at_ports); do
+			if printf 'AT+CFUN=1,1\r' > "$port" 2>/dev/null; then
+				logger -t c2000-modem-boot "modem-reset: 第 $tries 次向 $port 发 AT+CFUN=1,1"
+			fi
+		done
+
+		j=0
+		while [ $j -lt 45 ]; do
+			sleep 1
+			j=$((j + 1))
+			if [ "$(cat /sys/class/net/usb0/carrier 2>/dev/null)" = "1" ]; then
+				logger -t c2000-modem-boot "modem-reset: usb0 已上载波（${j}s）"
+				sms_boot_apply
+				return 0
+			fi
+		done
+
+		sleep 5
+		if [ ! -e /sys/bus/usb/devices/2-1 ]; then
+			logger -t c2000-modem-boot "modem-reset: 复位后未重枚举，重绑 xhci-mtk"
+			echo 11200000.usb > /sys/bus/platform/drivers/xhci-mtk/unbind 2>/dev/null
+			sleep 2
+			echo 11200000.usb > /sys/bus/platform/drivers/xhci-mtk/bind 2>/dev/null
+			j=0
+			while [ -z "$(at_ports)" ] && [ $j -lt 25 ]; do
+				sleep 1
+				j=$((j + 1))
+			done
+		fi
+	done
+
+	logger -t c2000-modem-boot "modem-reset: 3 次复位后 usb0 仍未上载波"
+	sms_boot_apply
+}
+
+auto_watch() {
+	while :; do
+		sleep 60
+		/usr/sbin/c2000-modem automaybe >/dev/null 2>&1
+	done
+}
+
+start() {
+	local n=1
+
+	[ -r "$SIM_CONF" ] && n=$(cat "$SIM_CONF" 2>/dev/null | tr -d '\r\n')
+	sim_apply "${n:-1}"
+	pwr_gpio 1
+	sleep 1
+	if pwr_gpio 0; then
+		logger -t c2000-modem-boot "power: pio$PWR_PIN 拉低，模组上电"
+	else
+		logger -t c2000-modem-boot "power: pio$PWR_PIN 上电失败（gpio 不可用）"
+	fi
+	( modem_reset_boot; auto_watch ) &
+}
+
+stop() {
+	:
+}
+
+simstatus() {
+	local base sel0 sel1
+	echo "cursim = $(cat "$SIM_CONF" 2>/dev/null | tr -d '\n')"
+	base=$(find_base) || { echo "gpio chip not found"; return 1; }
+	sel0=$((base + SEL0_PIN))
+	sel1=$((base + SEL1_PIN))
+	echo "sel0   = gpio$sel0 = $(cat /sys/class/gpio/gpio$sel0/value 2>/dev/null)"
+	echo "sel1   = gpio$sel1 = $(cat /sys/class/gpio/gpio$sel1/value 2>/dev/null)"
+	echo "pwr    = gpio$((base + PWR_PIN)) = $(cat /sys/class/gpio/gpio$((base + PWR_PIN))/value 2>/dev/null)"
+}
+
+setsim() {
+	local n="${1:-}" mx
+
+	case "$n" in ''|*[!0-9]*) n=0 ;; esac
+	mx=$(bdinfo_cpesel | cut -d/ -f3 | awk -F, '{print NF}')
+	[ "$mx" -ge 1 ] 2>/dev/null || mx=0
+	if [ "$n" -ge 1 ] && [ "$n" -le "$mx" ]; then
+		sim_apply "$n"
+		simslot_send "$n"
+	else
+		echo "usage: $0 setsim <1|2|3>"
+		return 1
+	fi
+}
