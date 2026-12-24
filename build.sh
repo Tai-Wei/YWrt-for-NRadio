@@ -5,6 +5,7 @@ cd "$(dirname "$0")"
 
 JOBS="${JOBS:-$(nproc)}"
 MODEL="${1:-${MODEL:-}}"
+DEFCONFIG=""
 
 case "$MODEL" in
 "") ;;
