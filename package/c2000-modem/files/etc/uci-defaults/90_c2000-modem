@@ -5,7 +5,7 @@ if ! uci -q get c2000-modem.sms >/dev/null 2>&1; then
 	uci -q set c2000-modem.sms.enable='0'
 	uci -q commit c2000-modem
 fi
-if ! ywrt_is_ultra; then
+if ! ywrt_is_ultra && ! ywrt_is_max; then
 	rm -f /etc/fw_env.config
 	exit 0
 fi
