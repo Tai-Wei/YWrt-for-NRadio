@@ -14,7 +14,8 @@ OpenWrt-based firmware for the **NRadio C2000** series of routers, built on
 |---|---|---|---|---|
 | **C2000 Ultra** | MediaTek MT7987A | MT7992, Wi-Fi 7 | TD Tech MT5700 | **v1.1.2** |
 | **C2000 pro+** | MediaTek MT7981B | AX3000, WiFi6 | MeiG SRM810 | **v1.1.2** |
-| C2000 / C2000 pro / C2000 plus / C2000 max | — | — | — | not supported yet |
+| **C2000 Max** | MediaTek MT7987A | MT7993, Wi-Fi 7 | TD Tech MT5700 | experimental, build from source |
+| C2000 / C2000 pro / C2000 plus | — | — | — | not supported yet |
 
 > The six C2000 variants are **different boards**, not regional SKUs of one design.
 > Check the model name on the label before flashing.
@@ -35,14 +36,15 @@ cd YWrt-for-NRadio
 ./scripts/feeds install -a
 
 ./build.sh ultra     # C2000 Ultra
+./build.sh max       # C2000 Max
 ./build.sh proplus   # C2000 pro+
 ```
 
 `build.sh` does the following:
 
-- copies the matching preset from `defconfig/` (`c2000-ultra.config` or
-  `c2000proplus.config`) to `.config`; without an argument the current
-  `.config` is kept
+- copies the matching preset from `defconfig/` (`c2000-ultra.config`,
+  `c2000-max.config` or `c2000proplus.config`) to `.config`; without an
+  argument the current `.config` is kept
 - generates the `apk` signing keys (`private-key.pem` / `public-key.pem`) with
   `openssl` if they are missing
 - validates that `scripts/getver.sh` produces a numeric revision — a malformed
@@ -50,7 +52,7 @@ cd YWrt-for-NRadio
 - checks the number of `=y` symbols after `make defconfig` so a truncated or
   polluted `.config` cannot slip through
 - switches the kernel config to `defconfig/config-6.12.{ultra,proplus}`
-  according to the model
+  according to the model (the Max uses the Ultra kernel config)
 - **merges `files-ultra/` temporarily** (MT7992 firmware and DAT) for Ultra
   builds and removes it again on exit
 - **builds twice.** The second pass reinstalls the `files/` overlay into
@@ -73,6 +75,7 @@ Notes:
 |---|---|
 | `build.sh` | build wrapper: model preset, apk keys, two-pass build |
 | `defconfig/c2000-ultra.config` | preset `.config` for the C2000 Ultra |
+| `defconfig/c2000-max.config` | preset `.config` for the C2000 Max |
 | `defconfig/c2000proplus.config` | preset `.config` for the C2000 pro+ |
 | `defconfig/config-6.12.*` | per-model kernel configs |
 | `defconfig/low-mem-512m/` | additional presets for other SoC / Wi-Fi combinations, experimental |
@@ -86,10 +89,10 @@ Notes:
 
 ## Limitations
 
-- Only the **C2000 Ultra** and **C2000 pro+** are supported; their images are
-  not interchangeable. Do not flash any other C2000 model.
+- Only the **C2000 Ultra** and **C2000 pro+** are supported, and the **C2000 Max**
+  is experimental; their images are not interchangeable. Do not flash any other C2000 model.
 - 5G modems are supported only in the per-model pairing: **TD Tech MT5700**
-  (Ultra) and **MeiG SRM810** (pro+). Other 4G/5G modems are not adapted yet.
+  (Ultra, Max) and **MeiG SRM810** (pro+). Other 4G/5G modems are not adapted yet.
 - SMS works only with the external SIM slot; on some SIMs enabling IMS may
   prevent automatic 5G registration.
 - Wi-Fi channels are chosen automatically by the driver by default (possibly

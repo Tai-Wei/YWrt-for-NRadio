@@ -11,8 +11,9 @@ case "$MODEL" in
 "") ;;
 proplus|c2000proplus) DEFCONFIG=defconfig/c2000proplus.config ;;
 ultra|c2000ultra|c2000-ultra) DEFCONFIG=defconfig/c2000-ultra.config ;;
+max|c2000max|c2000-max) DEFCONFIG=defconfig/c2000-max.config ;;
 *)
-	echo "!! unknown model '$MODEL' (available: proplus, ultra)" >&2
+	echo "!! unknown model '$MODEL' (available: proplus, ultra, max)" >&2
 	exit 1
 	;;
 esac
@@ -26,6 +27,7 @@ fi
 	echo "!! .config not found. Start from a preset, e.g.:" >&2
 	echo "     ./build.sh proplus" >&2
 	echo "     ./build.sh ultra" >&2
+	echo "     ./build.sh max" >&2
 	exit 1
 }
 
@@ -94,7 +96,7 @@ DEVICES=$(sed -n -E 's/^CONFIG_TARGET_[a-z0-9]+_[a-z0-9]+_DEVICE_(.*)=y$/\1/p; s
 [ -n "$BOARD" ] && [ -n "$SUBTARGET" ] || { echo "!! .config has no target" >&2; exit 1; }
 OUTDIR="bin/targets/$BOARD/$SUBTARGET"
 KCFG=defconfig/config-6.12.proplus
-case " $DEVICES " in *" mediatek_nradio_c2000_ultra "*) KCFG=defconfig/config-6.12.ultra ;; esac
+case " $DEVICES " in *" mediatek_nradio_c2000_ultra "*|*" mediatek_nradio_c2000_max "*) KCFG=defconfig/config-6.12.ultra ;; esac
 if [ -f "$KCFG" ] && ! cmp -s "$KCFG" target/linux/mediatek/filogic/config-6.12; then
 	cp -f "$KCFG" target/linux/mediatek/filogic/config-6.12
 	rm -rf build_dir/target-*/linux-mediatek_filogic
