@@ -21,7 +21,7 @@ fi
 
 RAW=$(dd if="$BDIDEV" 2>/dev/null \
 	| tr -c '\11\12\15\40-\176' '\n' \
-	| sed -n 's/^[[:space:]]*.\{0,1\}\(fac_mac\|base_mac\|lan_mac\|ethaddr\|macaddr\|mac\)[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*$/\1 \2/p')
+	| sed -n 's/^.*fac_mac/fac_mac/; s/^[[:space:]]*\(fac_mac\|base_mac\|lan_mac\|ethaddr\|macaddr\|mac\)[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*$/\1 \2/p')
 
 [ -n "${RAW:-}" ] || { log "bdinfo 里没有 MAC 字段，跳过"; exit 0; }
 
