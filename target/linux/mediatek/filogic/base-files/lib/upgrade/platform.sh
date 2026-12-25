@@ -404,6 +404,7 @@ platform_do_upgrade() {
 	nradio,c2000pro)
 		c2000pro_do_upgrade "$1"
 		;;
+	nradio,wt9303|\
 	nradio,wt9500)
 		CI_KERNPART="kernel"
 		CI_ROOTPART="rootfs"
@@ -534,6 +535,7 @@ platform_check_image() {
 	creatlentem,clt-r30b1-112m|\
 	hiveton,h5000m|\
 	nradio,c8-668gl|\
+	nradio,wt9303|\
 	nradio,wt9500|\
 	zhao,7981r128)
 		# tar magic `ustar`
@@ -581,6 +583,7 @@ platform_copy_config() {
 	jdcloud,re-cp-03|\
 	sl,3000-emmc|\
 	nradio,c8-668gl|\
+	nradio,wt9303|\
 	nradio,wt9500|\
 	smartrg,sdg-8612|\
 	smartrg,sdg-8614|\

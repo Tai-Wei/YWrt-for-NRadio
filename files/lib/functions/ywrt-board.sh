@@ -46,5 +46,5 @@ ywrt_is_max() {
 }
 
 ywrt_is_c2000() {
-	ywrt_is_proplus || ywrt_is_ultra
+	ywrt_is_proplus || ywrt_is_ultra || ywrt_is_max
 }
