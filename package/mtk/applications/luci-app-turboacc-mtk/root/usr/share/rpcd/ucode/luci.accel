@@ -1,0 +1,215 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+'use strict';
+
+import { access, lsdir, readfile, realpath } from 'fs';
+import { connect } from 'ubus';
+
+const HNAT = '/sys/kernel/debug/hnat/';
+const NET = '/sys/class/net/';
+const THERMAL = '/sys/class/thermal/';
+const MODEMS = [ '3466:3301', '3466:3300', '2dee:4d57' ];
+
+const BOARDS = {
+	'nradio,wt9303': [ 'eth1' ],
+	'hcmt,wt9303': [ 'eth1' ],
+	'nradio,wt9500': [ 'eth0', 'eth1' ],
+	'hcmt,wt9500': [ 'eth0', 'eth1' ]
+};
+
+const RE_FLOWS_HEAD = /^entries=([0-9]+)/;
+const RE_FLOWS = /^([0-9]+) (bind|unbind) ([0-9]+) ([0-9]+) ([0-9]+)$/;
+const RE_STATS = /^PPE([0-9]+): entry num=([0-9]+), BIND state num=([0-9]+)/;
+const RE_CORE = /^cpu[0-9]+ /;
+const RE_ZONE = /^thermal_zone[0-9]+$/;
+const RE_INT = /^-?[0-9]+$/;
+const RE_IFNAME = /^[A-Za-z0-9_.-]{1,15}$/;
+
+function text(path, size) {
+	return trim(readfile(path, size ?? 64) ?? '');
+}
+
+function number(path) {
+	let v = text(path);
+
+	return match(v, RE_INT) ? int(v) : null;
+}
+
+function sockets() {
+	return BOARDS[text('/tmp/sysinfo/board_name')];
+}
+
+function hnat() {
+	if (!access(HNAT + 'hook_toggle'))
+		return { present: false };
+
+	let hook = text(HNAT + 'hook_toggle');
+	let out = {
+		present: true,
+		enabled: index(hook, 'enabled') >= 0 ? true : index(hook, 'disabled') >= 0 ? false : null,
+		entries: 0, ppe: [], flows: null
+	};
+
+	let raw = readfile(HNAT + 'hnat_flows', 16384);
+
+	if (raw) {
+		out.flows = [];
+
+		for (let line in split(raw, '\n')) {
+			let m = match(line, RE_FLOWS_HEAD);
+
+			if (m) {
+				out.entries = int(m[1]);
+				continue;
+			}
+
+			if (!(m = match(line, RE_FLOWS)))
+				continue;
+
+			let ppe = int(m[1]), num = int(m[5]);
+
+			push(out.flows, { ppe, bound: m[2] == 'bind', from: int(m[3]), to: int(m[4]), num });
+
+			if (m[2] == 'bind')
+				out.ppe[ppe] = (out.ppe[ppe] ?? 0) + num;
+		}
+
+		for (let i = 0; i < 2; i++)
+			out.ppe[i] ??= 0;
+
+		return out;
+	}
+
+	for (let line in split(readfile(HNAT + 'hnat_stats', 4096) ?? '', '\n')) {
+		let m = match(line, RE_STATS);
+
+		if (m) {
+			out.entries = int(m[2]);
+			out.ppe[int(m[1])] = int(m[3]);
+		}
+	}
+
+	return out;
+}
+
+function modem() {
+	for (let name in sort(lsdir(NET) ?? [])) {
+		let dev = realpath(NET + name + '/device');
+
+		if (!dev)
+			continue;
+
+		let usb = dev + '/../';
+
+		if (!(text(usb + 'idVendor') + ':' + text(usb + 'idProduct') in MODEMS))
+			continue;
+
+		return {
+			ifname: name,
+			usb: number(usb + 'speed'),
+			rx: number(NET + name + '/statistics/rx_bytes'),
+			tx: number(NET + name + '/statistics/tx_bytes')
+		};
+	}
+
+	return null;
+}
+
+function ports(own) {
+	let out = {};
+
+	for (let name in own) {
+		let link = number(NET + name + '/carrier') == 1;
+
+		out[name] = { link, speed: link ? number(NET + name + '/speed') : null };
+	}
+
+	return out;
+}
+
+function cores() {
+	let out = [];
+
+	for (let line in split(readfile('/proc/stat', 8192) ?? '', '\n')) {
+		if (!match(line, RE_CORE))
+			continue;
+
+		let f = map(slice(split(line, ' '), 1, 9), v => int(v)), total = 0;
+
+		for (let v in f)
+			total += v;
+
+		push(out, [ total - f[3] - f[4], total ]);
+	}
+
+	return out;
+}
+
+function temperature() {
+	let hot = null;
+
+	for (let zone in lsdir(THERMAL) ?? []) {
+		if (!match(zone, RE_ZONE))
+			continue;
+
+		let t = number(THERMAL + zone + '/temp');
+
+		if (t == null)
+			continue;
+
+		if (index(text(THERMAL + zone + '/type'), 'cpu') >= 0)
+			return t / 1000.0;
+
+		if (hot == null || t > hot)
+			hot = t;
+	}
+
+	return hot == null ? null : hot / 1000.0;
+}
+
+const methods = {
+	stat: {
+		call: function() {
+			let own = sockets();
+
+			if (!own)
+				return { supported: false };
+
+			let now = clock(true);
+
+			return {
+				supported: true,
+				at: now[0] * 1000 + now[1] / 1000000,
+				hnat: hnat(),
+				modem: modem(),
+				ports: ports(own),
+				wed: !!(access('/sys/module/mtk_wed') && access('/sys/module/mtk_warp')),
+				cores: cores(),
+				temp: temperature()
+			};
+		}
+	},
+
+	radios: {
+		call: function() {
+			let reply = sockets() ? connect()?.call('network.wireless', 'status') : null;
+			let out = [];
+
+			for (let name, r in type(reply) == 'object' ? reply : {}) {
+				if (type(r?.interfaces) != 'array')
+					continue;
+
+				let band = r.config?.band;
+
+				push(out, {
+					band: type(band) == 'string' ? band : null,
+					ifnames: filter(map(r.interfaces, i => i?.ifname), n => type(n) == 'string' && match(n, RE_IFNAME))
+				});
+			}
+
+			return { radios: out };
+		}
+	}
+};
+
+return { 'luci.accel': methods };

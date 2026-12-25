@@ -7,6 +7,7 @@ msgstr ""
 "Language: zh-Hans\n"
 "MIME-Version: 1.0\n"
 "Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
 
 #: applications/luci-app-turboacc/htdocs/luci-static/resources/view/turboacc.js:91
 msgid "Acceleration Status"
@@ -171,3 +172,498 @@ msgstr "HNAT PPE数量"
 
 msgid "Bind Entries"
 msgstr "已绑定连接数"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:350
+msgid "%d device"
+msgid_plural "%d devices"
+msgstr[0] "%d 台"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:315
+msgid "%d Mbps"
+msgstr "%d Mbps"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:333
+msgid "%d%%, almost full"
+msgstr "%d%%，快跑满了"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:333
+msgid "%d%%, room to spare"
+msgstr "%d%%，有余量"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:366
+msgid "%s entries skip these 7 steps, %s still take them"
+msgstr "%s 条跳过这 7 步，%s 条还在走"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:325
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:315
+msgid "%s Gbps"
+msgstr "%s Gbps"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:340
+msgid "%s%% used"
+msgstr "已用 %s%%"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:278
+msgid ", the CPU %s"
+msgstr "，CPU 转发 %s 条"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:267
+msgid "5G download"
+msgstr "5G 下载"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:247
+msgid "5G modem"
+msgstr "5G 模组"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:246
+msgid "5G modem page"
+msgstr "打开 5G 模组页"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:40
+msgid "A connection is written into a PPE once it sends more packets a second (pps) than this. The smaller the number, the sooner it is accelerated."
+msgstr "一条连接每秒的包数超过这个值，才会写进 PPE。值越小，越容易被加速。pps 就是每秒多少个包。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:249
+msgid "A hand-over port inside the chip, named hnat in the system. The CPU passes 5G packets from USB to PPE0 through it. Downloads only."
+msgstr "芯片内部的转交口，系统里叫 hnat。CPU 收下 5G 的包后，从这里交给 PPE0。只走下载。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/parts.js:109
+msgid "About %s"
+msgstr "%s 的说明"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:365
+msgid "Accelerated traffic skips these 7 steps"
+msgstr "已加速的流量跳过这 7 步"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:270
+msgid "Acceleration is off"
+msgstr "加速已关闭"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:33
+msgid "Acceleration was not turned off"
+msgstr "加速没有关掉"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:367
+msgid "After you switch the mode, this compares CPU load, speed and temperature before and after."
+msgstr "切换一次加速方式后，这里会对比切换前后的 CPU 占用、速度和温度。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:421
+msgid "Applying…"
+msgstr "正在应用…"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:469
+msgid "Before and after"
+msgstr "切换前后"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:375
+msgid "Before: %s"
+msgstr "切换前：%s"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:230
+msgid "Bridging"
+msgstr "桥接"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:331
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:355
+msgid "Busiest core"
+msgstr "最忙核心"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:333
+msgid "By CPU"
+msgstr "走 CPU"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:469
+msgid "Checks"
+msgstr "检查"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:229
+msgid "Compares the packet with the forwarding rules, one by one."
+msgstr "逐条对照防火墙的转发规则。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:226
+msgid "Connection tracking"
+msgstr "连接跟踪"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:41
+msgid "Count accelerated traffic"
+msgstr "HNAT 连接计数更新"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:278
+msgid "CPU network stack"
+msgstr "CPU 协议栈"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:286
+msgid "Done by hardware"
+msgstr "硬件处理"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:286
+msgid "Done by the CPU"
+msgstr "CPU 处理"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:325
+msgid "Down %s Mbps"
+msgstr "下载 %s Mbps"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:330
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:333
+msgid "Down: %s"
+msgstr "下载 %s"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:356
+msgid "Download"
+msgstr "下载"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:232
+msgid "Driver"
+msgstr "驱动收发"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:326
+msgid "Driver not loaded"
+msgstr "驱动没有加载"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:340
+msgid "empty"
+msgstr "空"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:421
+msgid "Enter a whole number from 1 to 30"
+msgstr "请填 1 到 30 的整数"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:267
+msgid "eth0 upload"
+msgstr "eth0 上传"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:269
+msgid "eth1 upload"
+msgstr "eth1 上传"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:226
+msgid "Finds the connection a packet belongs to and updates its state."
+msgstr "查这个包属于哪条连接，并更新连接状态。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:230
+msgid "Finds the port of br-lan the device is behind."
+msgstr "在 br-lan 里查目标设备接在哪个口。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:229
+msgid "Firewall"
+msgstr "防火墙"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:261
+msgid "FOE table"
+msgstr "FOE 表"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:39
+msgid "Forwarding engine"
+msgstr "快速转发引擎"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:30
+msgid "Hardware"
+msgstr "硬件加速"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:31
+msgid "Hardware acceleration"
+msgstr "硬件加速"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:33
+msgid "Hardware acceleration did not start"
+msgstr "硬件加速没有生效"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:263
+msgid "Hardware acceleration is not available"
+msgstr "不能使用硬件加速"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:277
+msgid "Hardware acceleration works"
+msgstr "硬件加速正常"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:329
+msgid "In use, %s entries"
+msgstr "在用，%s 条"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:215
+msgid "It is turned on in the settings, but the driver is not forwarding. Restart the router and look again"
+msgstr "设置里已开启，但驱动没有在转发。请重启路由器后再看"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:274
+msgid "It runs at %d Mbps instead of 5 Gbps, which holds downloads back"
+msgstr "现在是 %d Mbps，正常是 5 Gbps，下载会被卡住"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:328
+msgid "Loaded"
+msgstr "已加载"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:228
+msgid "Looks up which interface the packet leaves by."
+msgstr "查路由表，决定从哪个接口发出去。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:250
+msgid "Moves packets between the chip and the CPU. A PPE rewrites the address of an upload, then the packet returns to the CPU here and leaves over USB."
+msgstr "在芯片和 CPU 之间搬运包。上传的包由 PPE 改好地址后，从这里回到 CPU，再从 USB 发出去。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:227
+msgid "NAT"
+msgstr "NAT"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:322
+msgid "No 5G modem found"
+msgstr "没有检测到 5G 模组"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:30
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:31
+msgid "No acceleration"
+msgstr "关闭"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:259
+msgid "No answer from the router"
+msgstr "读不到路由器的状态"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:353
+msgid "No cable"
+msgstr "没插线"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:325
+msgid "No modem"
+msgstr "没检测到"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:330
+msgid "No Wi-Fi traffic"
+msgstr "没有 Wi-Fi 流量"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:286
+msgid "Not in use"
+msgstr "没有在用"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:421
+msgid "Not saved yet"
+msgstr "有修改还没保存"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:327
+msgid "Not used"
+msgstr "未使用"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:216
+msgid "Now in use: %s"
+msgstr "现在用的是：%s"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:375
+msgid "Now: %s"
+msgstr "现在：%s"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:324
+msgid "Only %d Mbps"
+msgstr "只有 %d Mbps"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:42
+msgid "Only for connections the router opens itself, not for traffic it forwards."
+msgstr "只影响路由器自己发起的连接，不影响给设备转发的流量。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:261
+msgid "Open connections are accelerated again afterwards"
+msgstr "切换后，已有的连接会重新加速"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:267
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:269
+msgid "Other"
+msgstr "其他"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:266
+msgid "Packet processing engine 0. Rewrites addresses and forwards in hardware: 5G downloads and Wi-Fi uploads."
+msgstr "包处理引擎 0。处理 5G 下载和 Wi-Fi 上传，直接在硬件里改地址并转发。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:265
+msgid "Packet processing engine 0. Rewrites addresses and forwards in hardware: 5G downloads, Wi-Fi uploads and eth0 uploads."
+msgstr "包处理引擎 0。处理 5G 下载、Wi-Fi 上传和 eth0 上传，直接在硬件里改地址并转发。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:268
+msgid "Packet processing engine 1. Only handles what comes in at port eth1, so it is empty while nothing is plugged in there. That is not a fault."
+msgstr "包处理引擎 1。只处理从 eth1 网口进来的流量，所以 eth1 没插线时它是空的，不是故障。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:288
+msgid "Pale: upload"
+msgstr "色淡：上传"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:278
+msgid "PPE0 forwards %s entries, PPE1 %s"
+msgstr "PPE0 转发 %s 条，PPE1 转发 %s 条"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:231
+msgid "Puts the packet in the send queue."
+msgstr "放进发送队列，等待发出。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:231
+msgid "Queueing"
+msgstr "排队"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:40
+msgid "Rate to bind at"
+msgstr "HNAT 连接速率绑定阈值"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:228
+msgid "Route lookup"
+msgstr "路由查找"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:416
+msgid "Save & Apply"
+msgstr "保存并应用"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:469
+msgid "Settings"
+msgstr "设置"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:30
+msgid "Software"
+msgstr "软件加速"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:31
+msgid "Software acceleration"
+msgstr "软件加速"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:33
+msgid "Software acceleration did not start"
+msgstr "软件加速没有生效"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:272
+msgid "Software acceleration is on"
+msgstr "正在使用软件加速"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:288
+msgid "Strong: download"
+msgstr "色浓：下载"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:227
+msgid "Swaps the public address and port for those of the device at home."
+msgstr "把公网地址和端口换成内网设备的。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:261
+msgid "Switching…"
+msgstr "正在切换…"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:367
+msgid "Takes 3 steps, skips 5"
+msgstr "走 3 步，跳过 5 步"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:367
+msgid "Takes all 8 steps"
+msgstr "8 步全走"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:42
+msgid "TCP congestion control"
+msgstr "TCP 拥塞控制算法"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:356
+msgid "Temperature"
+msgstr "温度"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:274
+msgid "The 5G modem fell back to slow USB"
+msgstr "5G 模组的 USB 降速了"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:248
+msgid "The 5G modem is connected here. It normally runs at 5 Gbps; at 480 Mbps it holds downloads back."
+msgstr "5G 模组接在这里。正常是 5 Gbps，掉到 480 Mbps 时下载会被卡住。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:255
+msgid "The controller of port eth0. What comes in goes to PPE0."
+msgstr "eth0 网口的控制器，进来的流量交给 PPE0。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:256
+msgid "The controller of port eth1. Downloads come from PPE0, uploads go to PPE1, so the two green lines lead to different engines."
+msgstr "eth1 网口的控制器。下载从 PPE0 来，上传交给 PPE1，所以两条绿线接在不同的引擎上。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:270
+msgid "The CPU forwards all traffic"
+msgstr "全部流量由 CPU 转发"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:272
+msgid "The CPU forwards on a shorter way, the hardware is not used"
+msgstr "由 CPU 走简化通道转发，没有用到硬件"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:234
+msgid "The CPU takes 5G packets from USB here and sends those for 5G out. The modem is on USB, so no mode can skip this step."
+msgstr "下载时 CPU 从 USB 取出 5G 的包，上传时 CPU 从 USB 把包发给 5G。模组接在 USB 上，三种方式都省不掉这一步。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:232
+msgid "The driver of the port or the Wi-Fi: hands downloads to the hardware to send, takes in uploads."
+msgstr "网口或 Wi-Fi 的驱动：下载时把包交给硬件发走，上传时把包收进来。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:261
+msgid "The forwarding table of a PPE. Each has its own, with room for %d entries."
+msgstr "每个 PPE 自己的转发表，最多放 %d 条。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:234
+msgid "The mode did not change. It is still: %s"
+msgstr "没有切换成功，现在仍是：%s"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:263
+msgid "The mtkhnat driver is not loaded, so the CPU forwards all traffic"
+msgstr "mtkhnat 驱动没有加载，全部流量由 CPU 转发"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:259
+msgid "The numbers below are old. Trying again…"
+msgstr "下面的数字是旧的，正在重试…"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:172
+msgid "The settings could not be applied: %s"
+msgstr "设置没有应用成功：%s"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:321
+msgid "Turn on"
+msgstr "开启"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:245
+msgid "Turn on hardware acceleration"
+msgstr "开启硬件加速"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:321
+msgid "Turned off"
+msgstr "已关闭"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:416
+msgid "Undo"
+msgstr "撤销"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:323
+msgid "Unknown"
+msgstr "未知"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:326
+msgid "Up %s Mbps"
+msgstr "上传 %s Mbps"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:331
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:334
+msgid "Up: %s"
+msgstr "上传 %s"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:356
+msgid "Upload"
+msgstr "上传"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:234
+msgid "USB transfer"
+msgstr "USB 收发"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:322
+msgid "USB3 speed"
+msgstr "USB3 速率"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:278
+msgid "What the Linux kernel does with a packet, in the order of a download; uploads take the same steps in a slightly different order. Hardware acceleration skips them all."
+msgstr "Linux 内核处理一个包要走的步骤，按下载的顺序排；上传也走这些步骤，先后略有不同。硬件加速后，这些步骤全部跳过。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:39
+msgid "Who forwards the traffic. Hardware is MediaTek HNAT: the PPEs do it. Software is flow offloading: the CPU, on a shorter way. None: the CPU takes every step."
+msgstr "选择由谁转发。硬件加速是 MediaTek HNAT，由 PPE 转发；软件加速是 Flow offloading，由 CPU 走简化通道；关闭就是 CPU 每一步都走。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:267
+msgid "Wi-Fi upload"
+msgstr "Wi-Fi 上传"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:253
+msgid "Wireless Ethernet Dispatch. The PPE and the Wi-Fi chip exchange packets directly, without the CPU, in both directions."
+msgstr "Wireless Ethernet Dispatch。PPE 和 Wi-Fi 芯片直接交接包，不经过 CPU，上传和下载都是。"
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:41
+msgid "Writes the traffic a PPE forwards back to nf_conntrack, so that connection statistics include it. May cost a little speed."
+msgstr "把 PPE 转发的流量写回 nf_conntrack，连接统计里才看得到已加速的部分。可能会轻微影响性能。"

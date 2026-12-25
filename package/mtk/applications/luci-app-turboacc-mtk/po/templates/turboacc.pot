@@ -159,3 +159,499 @@ msgstr ""
 #: applications/luci-app-turboacc/htdocs/luci-static/resources/view/turboacc.js:191
 msgid "Boardcom_FULLCONE_NAT"
 msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:350
+msgid "%d device"
+msgid_plural "%d devices"
+msgstr[0] ""
+msgstr[1] ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:315
+msgid "%d Mbps"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:333
+msgid "%d%%, almost full"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:333
+msgid "%d%%, room to spare"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:366
+msgid "%s entries skip these 7 steps, %s still take them"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:325
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:315
+msgid "%s Gbps"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:340
+msgid "%s%% used"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:278
+msgid ", the CPU %s"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:267
+msgid "5G download"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:247
+msgid "5G modem"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:246
+msgid "5G modem page"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:40
+msgid "A connection is written into a PPE once it sends more packets a second (pps) than this. The smaller the number, the sooner it is accelerated."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:249
+msgid "A hand-over port inside the chip, named hnat in the system. The CPU passes 5G packets from USB to PPE0 through it. Downloads only."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/parts.js:109
+msgid "About %s"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:365
+msgid "Accelerated traffic skips these 7 steps"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:270
+msgid "Acceleration is off"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:33
+msgid "Acceleration was not turned off"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:367
+msgid "After you switch the mode, this compares CPU load, speed and temperature before and after."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:421
+msgid "Applying…"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:469
+msgid "Before and after"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:375
+msgid "Before: %s"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:230
+msgid "Bridging"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:331
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:355
+msgid "Busiest core"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:333
+msgid "By CPU"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:469
+msgid "Checks"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:229
+msgid "Compares the packet with the forwarding rules, one by one."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:226
+msgid "Connection tracking"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:41
+msgid "Count accelerated traffic"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:278
+msgid "CPU network stack"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:286
+msgid "Done by hardware"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:286
+msgid "Done by the CPU"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:325
+msgid "Down %s Mbps"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:330
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:333
+msgid "Down: %s"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:356
+msgid "Download"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:232
+msgid "Driver"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:326
+msgid "Driver not loaded"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:340
+msgid "empty"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:421
+msgid "Enter a whole number from 1 to 30"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:267
+msgid "eth0 upload"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:269
+msgid "eth1 upload"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:226
+msgid "Finds the connection a packet belongs to and updates its state."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:230
+msgid "Finds the port of br-lan the device is behind."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:229
+msgid "Firewall"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:261
+msgid "FOE table"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:39
+msgid "Forwarding engine"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:30
+msgid "Hardware"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:31
+msgid "Hardware acceleration"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:33
+msgid "Hardware acceleration did not start"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:263
+msgid "Hardware acceleration is not available"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:277
+msgid "Hardware acceleration works"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:329
+msgid "In use, %s entries"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:215
+msgid "It is turned on in the settings, but the driver is not forwarding. Restart the router and look again"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:274
+msgid "It runs at %d Mbps instead of 5 Gbps, which holds downloads back"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:328
+msgid "Loaded"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:228
+msgid "Looks up which interface the packet leaves by."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:250
+msgid "Moves packets between the chip and the CPU. A PPE rewrites the address of an upload, then the packet returns to the CPU here and leaves over USB."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:227
+msgid "NAT"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:322
+msgid "No 5G modem found"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:30
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:31
+msgid "No acceleration"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:259
+msgid "No answer from the router"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:353
+msgid "No cable"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:325
+msgid "No modem"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:330
+msgid "No Wi-Fi traffic"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:286
+msgid "Not in use"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:421
+msgid "Not saved yet"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:327
+msgid "Not used"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:216
+msgid "Now in use: %s"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:375
+msgid "Now: %s"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:324
+msgid "Only %d Mbps"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:42
+msgid "Only for connections the router opens itself, not for traffic it forwards."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:261
+msgid "Open connections are accelerated again afterwards"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:267
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:269
+msgid "Other"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:266
+msgid "Packet processing engine 0. Rewrites addresses and forwards in hardware: 5G downloads and Wi-Fi uploads."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:265
+msgid "Packet processing engine 0. Rewrites addresses and forwards in hardware: 5G downloads, Wi-Fi uploads and eth0 uploads."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:268
+msgid "Packet processing engine 1. Only handles what comes in at port eth1, so it is empty while nothing is plugged in there. That is not a fault."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:288
+msgid "Pale: upload"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:278
+msgid "PPE0 forwards %s entries, PPE1 %s"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:231
+msgid "Puts the packet in the send queue."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:231
+msgid "Queueing"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:40
+msgid "Rate to bind at"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:228
+msgid "Route lookup"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:416
+msgid "Save & Apply"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:469
+msgid "Settings"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:30
+msgid "Software"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:31
+msgid "Software acceleration"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:33
+msgid "Software acceleration did not start"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:272
+msgid "Software acceleration is on"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:288
+msgid "Strong: download"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:227
+msgid "Swaps the public address and port for those of the device at home."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:261
+msgid "Switching…"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:367
+msgid "Takes 3 steps, skips 5"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:367
+msgid "Takes all 8 steps"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:42
+msgid "TCP congestion control"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:356
+msgid "Temperature"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:274
+msgid "The 5G modem fell back to slow USB"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:248
+msgid "The 5G modem is connected here. It normally runs at 5 Gbps; at 480 Mbps it holds downloads back."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:255
+msgid "The controller of port eth0. What comes in goes to PPE0."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:256
+msgid "The controller of port eth1. Downloads come from PPE0, uploads go to PPE1, so the two green lines lead to different engines."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:270
+msgid "The CPU forwards all traffic"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:272
+msgid "The CPU forwards on a shorter way, the hardware is not used"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:234
+msgid "The CPU takes 5G packets from USB here and sends those for 5G out. The modem is on USB, so no mode can skip this step."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:232
+msgid "The driver of the port or the Wi-Fi: hands downloads to the hardware to send, takes in uploads."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:261
+msgid "The forwarding table of a PPE. Each has its own, with room for %d entries."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:234
+msgid "The mode did not change. It is still: %s"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:263
+msgid "The mtkhnat driver is not loaded, so the CPU forwards all traffic"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:259
+msgid "The numbers below are old. Trying again…"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:172
+msgid "The settings could not be applied: %s"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:321
+msgid "Turn on"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:245
+msgid "Turn on hardware acceleration"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:321
+msgid "Turned off"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:416
+msgid "Undo"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:323
+msgid "Unknown"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:326
+msgid "Up %s Mbps"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:331
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:334
+msgid "Up: %s"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:356
+msgid "Upload"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:234
+msgid "USB transfer"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:322
+msgid "USB3 speed"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:278
+msgid "What the Linux kernel does with a packet, in the order of a download; uploads take the same steps in a slightly different order. Hardware acceleration skips them all."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:39
+msgid "Who forwards the traffic. Hardware is MediaTek HNAT: the PPEs do it. Software is flow offloading: the CPU, on a shorter way. None: the CPU takes every step."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:267
+msgid "Wi-Fi upload"
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/turboacc/path.js:253
+msgid "Wireless Ethernet Dispatch. The PPE and the Wi-Fi chip exchange packets directly, without the CPU, in both directions."
+msgstr ""
+
+#: applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc/accel.js:41
+msgid "Writes the traffic a PPE forwards back to nf_conntrack, so that connection statistics include it. May cost a little speed."
+msgstr ""

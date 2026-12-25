@@ -3,6 +3,8 @@
 		"description": "Grant UCI access for luci-app-turboacc",
 		"read": {
 			"ubus": {
+				"iwinfo": [ "assoclist" ],
+				"luci.accel": [ "stat", "radios" ],
 				"luci.turboacc": [ "getSystemFeatures", "getFastPathStat", "getFullConeStat", "getTCPCCAStat", "getMTKPPEStat" ]
 			},
 			"uci": [ "turboacc" ]

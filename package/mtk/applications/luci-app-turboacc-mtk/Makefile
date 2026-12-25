@@ -7,6 +7,8 @@ include $(TOPDIR)/rules.mk
 
 PKG_LICENSE:=GPL-3.0-only
 
+LUCI_MINIFY_CSS:=0
+
 LUCI_TITLE:=LuCI support for MTK HNAT
 LUCI_DEPENDS:=+kmod-tcp-bbr @!PACKAGE_luci-app-turboacc
 LUCI_PKGARCH:=all

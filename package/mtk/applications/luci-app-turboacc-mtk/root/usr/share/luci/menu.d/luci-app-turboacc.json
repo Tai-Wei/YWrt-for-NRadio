@@ -3,7 +3,7 @@
 		"title": "TurboACC",
 		"action": {
 			"type": "view",
-			"path": "turboacc"
+			"path": "turboacc/accel"
 		},
 		"depends": {
 			"acl": [ "luci-app-turboacc" ],
