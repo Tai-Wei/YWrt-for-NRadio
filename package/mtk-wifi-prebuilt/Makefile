@@ -24,6 +24,9 @@ else
   WARP_VER:=2025.06.13~433271
 endif
 
+# mt_wifi.ko is built per chip, the other wifi7 modules are shared
+WIFI7_DIR:=$(KO)/$(if $(CONFIG_MTK_WIFI7_CHIP_MT7993),max,ultra)
+
 define Build/Compile
 	true
 endef
@@ -35,7 +38,7 @@ define KernelPackage/mt_wifi7
   DEPENDS:=+wifi-profile +kmod-mt_wifi_osal +blkid +kmod-cfg80211 +nand-utils \
 	+@DRIVER_11BE_SUPPORT +@DRIVER_11AX_SUPPORT +@DRIVER_11AC_SUPPORT \
 	+kmod-mediatek_hnat
-  FILES:=$(KO)/ultra/mt_wifi.ko
+  FILES:=$(WIFI7_DIR)/mt_wifi.ko
 endef
 
 define KernelPackage/mt_wifi7/config
@@ -45,7 +48,7 @@ endef
 define KernelPackage/mt_wifi7/install
 	$(CP) -a $(PKGDIR)/extra/kmod-mt_wifi7/. $(1)/
 	$(INSTALL_DIR) $(1)/$(MODULES_SUBDIR)
-	$(INSTALL_BIN) $(KO)/ultra/mt_wifi.ko $(1)/$(MODULES_SUBDIR)/
+	$(INSTALL_BIN) $(WIFI7_DIR)/mt_wifi.ko $(1)/$(MODULES_SUBDIR)/
 endef
 
 define KernelPackage/mt_hwifi
@@ -78,6 +81,20 @@ define KernelPackage/mt7992/install
 	$(CP) -a $(PKGDIR)/extra/kmod-mt7992/. $(1)/
 	$(INSTALL_DIR) $(1)/$(MODULES_SUBDIR)
 	$(INSTALL_BIN) $(KO)/ultra/mt7992.ko $(1)/$(MODULES_SUBDIR)/
+endef
+
+define KernelPackage/mt7993
+  CATEGORY:=MTK Properties
+  SUBMENU:=Drivers
+  TITLE:=MediaTek HWIFI MT7993 driver (prebuilt)
+  DEPENDS:=kmod-mt_hwifi
+  FILES:=$(KO)/max/mt7993.ko
+endef
+
+define KernelPackage/mt7993/install
+	$(CP) -a $(PKGDIR)/extra/kmod-mt7993/. $(1)/
+	$(INSTALL_DIR) $(1)/$(MODULES_SUBDIR)
+	$(INSTALL_BIN) $(KO)/max/mt7993.ko $(1)/$(MODULES_SUBDIR)/
 endef
 
 define KernelPackage/mtk_pci
@@ -200,6 +217,7 @@ endef
 $(eval $(call KernelPackage,mt_wifi7))
 $(eval $(call KernelPackage,mt_hwifi))
 $(eval $(call KernelPackage,mt7992))
+$(eval $(call KernelPackage,mt7993))
 $(eval $(call KernelPackage,mtk_pci))
 $(eval $(call KernelPackage,mtk_wed))
 $(eval $(call KernelPackage,connac_if))
