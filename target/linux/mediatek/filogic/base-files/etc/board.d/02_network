@@ -275,6 +275,10 @@ mediatek_setup_interfaces()
 	zyxel,wx5600-t0-ubootmod)
 		ucidef_set_interface_lan "lan1 lan2"
 		;;
+	nradio,wt9303|\
+	hcmt,wt9303)
+		ucidef_set_interface_lan "eth1"
+		;;
 	nradio,wt9500|\
 	hcmt,wt9500)
 		ucidef_set_interface_lan "eth0 eth1"

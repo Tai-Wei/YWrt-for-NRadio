@@ -386,6 +386,47 @@ define Device/mediatek_nradio_c2000_ultra
 endef
 TARGET_DEVICES += mediatek_nradio_c2000_ultra
 
+define Device/mediatek_nradio_c2000_max
+  DEVICE_VENDOR := NRadio
+  DEVICE_MODEL := C2000 Max
+  DEVICE_ALT0_VENDOR := NRadio
+  DEVICE_ALT0_MODEL := WT9303
+  DEVICE_ALT1_VENDOR := HCMT
+  DEVICE_ALT1_MODEL := HC-WT9303
+
+  DEVICE_DTS := mt7987a-nradio-wt9303-wifi7
+  DEVICE_DTS_DIR := ../dts-ext
+  DEVICE_DTC_FLAGS := --pad 4096
+
+  DEVICE_PACKAGES := \
+	mt798x-2p5g-phy-firmware-internal \
+	kmod-mt798x-2p5g-phy \
+	kmod-usb3 \
+	kmod-usb-net kmod-usb-net-cdc-ncm kmod-usb-net-cdc-mbim \
+	kmod-usb-net-cdc-ether kmod-usb-net-qmi-wwan kmod-usb-net-rndis \
+	kmod-usb-net-huawei-cdc-ncm \
+	kmod-usb-serial kmod-usb-serial-option kmod-usb-serial-wwan \
+	kmod-usb-acm kmod-usb-wdm \
+	c2000-modem luci-app-c2000-modem \
+	uboot-envtools blkid mkf2fs
+
+  KERNEL_LOADADDR := 0x40080000
+  KERNEL := kernel-bin | lzma
+  KERNEL_INITRAMFS := kernel-bin | lzma | \
+	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
+  KERNEL_INITRAMFS_SUFFIX := .itb
+
+  SUPPORTED_DEVICES := nradio,wt9303 hcmt,wt9303
+
+  IMAGES := sd-upgrade.tar
+  IMAGE/sd-upgrade.tar := append-kernel | \
+	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb | \
+	sysupgrade-tar kernel=$$$$@ | append-metadata
+
+  DEFAULT := n
+endef
+TARGET_DEVICES += mediatek_nradio_c2000_max
+
 define Device/hcmt_wt9174
   DEVICE_VENDOR := HCMT
   DEVICE_MODEL := WT9174
