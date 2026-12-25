@@ -1,0 +1,78 @@
+--- a/drivers/net/ethernet/mediatek/mtk_hnat/hnat_debugfs.c
++++ b/drivers/net/ethernet/mediatek/mtk_hnat/hnat_debugfs.c
+@@ -2362,7 +2362,64 @@
+ 	.llseek = seq_lseek,
+ 	.release = single_release,
+ };
++
++#if defined(CONFIG_MEDIATEK_NETSYS_V2) || defined(CONFIG_MEDIATEK_NETSYS_V3)
++static int hnat_flows_show(struct seq_file *m, void *private)
++{
++	u32 (*cnt)[16][16];
++	struct foe_entry *entry, *end;
++	u32 ppe_id, bound, sp, dp;
++
++	cnt = kmalloc_array(2, sizeof(*cnt), GFP_KERNEL);
++	if (!cnt)
++		return -ENOMEM;
++
++	seq_printf(m, "entries=%d\n", hnat_priv->foe_etry_num);
++
++	for (ppe_id = 0; ppe_id < CFG_PPE_NUM; ppe_id++) {
++		memset(cnt, 0, 2 * sizeof(*cnt));
++		entry = hnat_priv->foe_table_cpu[ppe_id];
++		end = entry + hnat_priv->foe_etry_num;
++
++		for (; entry < end; entry++) {
++			struct hnat_bind_info_blk info = entry->bfib1;
++
++			if (info.state != BIND && info.state != UNBIND)
++				continue;
++
++			bound = info.state == BIND;
++			if (!bound)
++				dp = 0;
++			else if (IS_L2_BRIDGE(entry))
++				dp = entry->l2_bridge.iblk2.dp;
++			else if (IS_IPV4_GRP(entry))
++				dp = entry->ipv4_hnapt.iblk2.dp;
++			else
++				dp = entry->ipv6_5t_route.iblk2.dp;
++
++			cnt[bound][info.sp][dp]++;
++		}
++
++		for (bound = 0; bound < 2; bound++)
++			for (sp = 0; sp < 16; sp++)
++				for (dp = 0; dp < 16; dp++)
++					if (cnt[bound][sp][dp])
++						seq_printf(m, "%u %s %u %u %u\n",
++							   ppe_id,
++							   bound ? "bind" : "unbind",
++							   sp, dp,
++							   cnt[bound][sp][dp]);
+ 
++		cond_resched();
++	}
++
++	kfree(cnt);
++
++	return 0;
++}
++DEFINE_SHOW_ATTRIBUTE(hnat_flows);
++#endif
++
+ static int __hnat_setting_read(struct seq_file *m, void *private, u32 ppe_id)
+ {
+ 	struct mtk_hnat *h = hnat_priv;
+@@ -4474,6 +4531,10 @@
+ 			    &hnat_entry_fops);
+ 	debugfs_create_file("hnat_stats", 0444, root, h,
+ 			    &hnat_stats_fops);
++#if defined(CONFIG_MEDIATEK_NETSYS_V2) || defined(CONFIG_MEDIATEK_NETSYS_V3)
++	debugfs_create_file("hnat_flows", 0444, root, h,
++			    &hnat_flows_fops);
++#endif
+ 	debugfs_create_file("hnat_setting", 0444, root, h,
+ 			    &hnat_setting_fops);
+ 	debugfs_create_file("mcast_table", 0444, root, h,
