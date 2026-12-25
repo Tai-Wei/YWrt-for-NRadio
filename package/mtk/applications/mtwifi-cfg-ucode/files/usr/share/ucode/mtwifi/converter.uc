@@ -190,6 +190,44 @@ function calc_bandwidth(htmode, noscan) {
 // ==========================================
 
 /**
+ * Encode the Pro+ 'Channel' token for the merged DBDC_card0.dat.
+ *
+ * The merge writes the 5G band profile first, so the final key is
+ * "<5G>;<2G>", and the prebuilt mt_wifi RTMPChannelCfg expects token 0 to be
+ * the 2.4G band (channels 1..14 only accepted there) and token 1 to be the
+ * 5G band (any channel > 14). AutoChannelSelect takes token 0 as 5G, so only
+ * the Channel key needs this swap. Without it a fixed 2.4G channel landed in
+ * token 1 (ignored, ra0 stayed on the default channel 1) and token 0 = 0
+ * from the 5G profile reset the 2.4G band to channel 1.
+ *
+ * @param {Object} conf - UCI config of current band.
+ * @param {any} peer_channel - UCI channel of the sibling band or "auto".
+ * @returns {string|null} DAT token for this band profile, null to leave as is.
+ */
+function proplus_dbdc_channel(conf, peer_channel) {
+	let my_c = (conf.channel == "auto" || conf.channel == null) ? 0 : int(conf.channel);
+	let peer_c = (peer_channel == null || peer_channel == "auto" || peer_channel == "") ? 0 : int(peer_channel);
+	let c2 = 0, c5 = 0;
+
+	if (conf.band == "2g") {
+		c2 = my_c;
+		c5 = peer_c;
+	} else if (conf.band == "5g") {
+		c5 = my_c;
+		c2 = peer_c;
+	} else {
+		return null;
+	}
+
+	// 2.4G fixed -> token 0, 5G fixed -> token 1. Do not leave token 1 = 0
+	// while 2.4G is fixed, or the driver falls back to its default channel 1.
+	let t0 = (c2 > 0) ? c2 : ((c5 > 0) ? c5 : 0);
+	let t1 = (c5 > 0) ? c5 : ((c2 > 0) ? c2 : 0);
+
+	return (conf.band == "5g") ? `${t0}` : `${t1}`;
+}
+
+/**
  * Convert one netifd/UCI radio payload to DAT key/value updates.
  *
  * The result only represents the current band profile. AP values are encoded as
@@ -202,7 +240,27 @@ function calc_bandwidth(htmode, noscan) {
  * @param {Object} uci_cfg - netifd wireless payload for one radio.
  * @returns {Object} DAT update with values to merge and keys to unset.
  */
-export function convert(uci_cfg) {
+/**
+ * Compute the Channel token for the sibling band profile.
+ *
+ * @param {Object} conf - UCI config of the configured (current) band.
+ * @param {any} peer_channel - UCI channel of the sibling band.
+ * @returns {string|null} DAT Channel token for the sibling profile.
+ */
+export function dbdc_peer_channel(conf, peer_channel) {
+	if (!is_proplus_board())
+		return null;
+
+	if (conf.band == "2g")
+		return proplus_dbdc_channel({ band: "5g", channel: peer_channel }, conf.channel);
+
+	if (conf.band == "5g")
+		return proplus_dbdc_channel({ band: "2g", channel: peer_channel }, conf.channel);
+
+	return null;
+}
+
+export function convert(uci_cfg, peer_channel) {
 	let dat = {};
 	let conf = uci_cfg.config;
 	let ifaces = uci_cfg.interfaces;
@@ -247,6 +305,14 @@ export function convert(uci_cfg) {
 	} else {
 		dat.AutoChannelSelect = "0";
 		dat.Channel = conf.channel;
+	}
+
+	// YWRT: remap the Channel token for the Pro+ DBDC merge order.
+	if (is_proplus_board()) {
+		let ch = proplus_dbdc_channel(conf, peer_channel);
+
+		if (ch != null)
+			dat.Channel = ch;
 	}
 
 	// CountryRegion code

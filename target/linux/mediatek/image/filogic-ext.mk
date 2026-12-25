@@ -375,10 +375,12 @@ define Device/mediatek_nradio_c2000_ultra
 	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
   KERNEL_INITRAMFS_SUFFIX := .itb
 
+  SUPPORTED_DEVICES := nradio,wt9500 hcmt,wt9500
+
   IMAGES := sd-upgrade.tar
   IMAGE/sd-upgrade.tar := append-kernel | \
 	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb | \
-	sysupgrade-tar kernel=$$$$@
+	sysupgrade-tar kernel=$$$$@ | append-metadata
 
   DEFAULT := n
 endef
@@ -415,7 +417,7 @@ define Device/hcmt_wt9174
   IMAGES := sysupgrade.itb
   IMAGE/sysupgrade.itb := append-kernel | \
 	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb | \
-	pad-to 4849664 | append-rootfs | check-size
+	pad-to 4849664 | append-rootfs | check-size | append-metadata
 
   DEFAULT := n
 endef

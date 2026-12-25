@@ -106,6 +106,87 @@ xiaomi_initial_setup()
 	esac
 }
 
+c2000pro_squashfs_len() {
+	local image="$1"
+	local hex be
+
+	hex="$(hexdump -v -n 4 -s 4849704 -e '4/1 "%02x"' "$image" 2>/dev/null)"
+	[ "${#hex}" -eq 8 ] || return 1
+	be="0x$(echo "$hex" | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')"
+	echo $((be))
+}
+
+c2000pro_check_image() {
+	local image="$1"
+	local magic size rootfs_magic len
+
+	magic="$(get_magic_long "$image")"
+	if [ "$magic" != "d00dfeed" ]; then
+		echo "Invalid image type."
+		return 74
+	fi
+
+	size="$(wc -c < "$image")"
+	if [ "$size" -le 4849664 ] || [ "$size" -gt 15859712 ]; then
+		echo "Invalid image size."
+		return 74
+	fi
+
+	rootfs_magic="$(dd if="$image" bs=1 skip=4849664 count=4 2>/dev/null | hexdump -v -n 4 -e '1/1 "%02x"')"
+	if [ "$rootfs_magic" != "68737173" ]; then
+		echo "Invalid rootfs."
+		return 74
+	fi
+
+	len="$(c2000pro_squashfs_len "$image")" || {
+		echo "Invalid rootfs size."
+		return 74
+	}
+	[ "$len" -gt 0 ] && [ $(( (len + 65535) / 65536 * 65536 + 65536 )) -le 11010048 ] || {
+		echo "Invalid rootfs size."
+		return 74
+	}
+
+	return 0
+}
+
+c2000pro_do_upgrade() {
+	local image="$1"
+	local len off
+
+	sync
+	echo 3 > /proc/sys/vm/drop_caches
+
+	dd if="$image" bs=65536 count=74 2>/dev/null | mtd $MTD_ARGS write - firmware || exit 1
+	dd if="$image" bs=65536 skip=74 2>/dev/null | mtd $MTD_ARGS write - rootfs || exit 1
+
+	len="$(c2000pro_squashfs_len "$image")" || {
+		echo "Cannot read rootfs length."
+		exit 1
+	}
+	off=$(( (len + 65535) / 65536 * 65536 ))
+	printf 'YWRTUPG1' > /tmp/c2000pro.upgmark
+	mtd $MTD_ARGS -p "$off" write /tmp/c2000pro.upgmark rootfs || exit 1
+	rm -f /tmp/c2000pro.upgmark
+}
+
+c2000pro_copy_config() {
+	local image="$IMAGE"
+	local backup="$UPGRADE_BACKUP"
+	local len off bsize
+
+	[ -f "$backup" ] || return 1
+	len="$(c2000pro_squashfs_len "$image")" || return 1
+	[ "$len" -gt 0 ] && [ "$len" -le 11010048 ] || return 1
+	off=$(( (len + 65535) / 65536 * 65536 ))
+	bsize="$(wc -c < "$backup")"
+	[ "$off" -lt 11010048 ] && [ $((off + bsize)) -le 11010048 ] || {
+		echo "Configuration backup does not fit in rootfs_data."
+		return 1
+	}
+	mtd $MTD_ARGS -p "$off" write "$backup" rootfs
+}
+
 platform_do_upgrade() {
 	local board=$(board_name)
 
@@ -319,6 +400,15 @@ platform_do_upgrade() {
 		CI_UBIPART="$(cmdline_get_var ubi.mtd)"
 		nand_do_upgrade "$1"
 		;;
+	hcmt,wt9174|\
+	nradio,c2000pro)
+		c2000pro_do_upgrade "$1"
+		;;
+	nradio,wt9500)
+		CI_KERNPART="kernel"
+		CI_ROOTPART="rootfs"
+		emmc_do_upgrade "$1"
+		;;
 	nradio,c8-668gl)
 		CI_DATAPART="rootfs_data"
 		CI_KERNPART="kernel_2nd"
@@ -435,10 +525,16 @@ platform_check_image() {
 		fit_check_image "$1"
 		return $?
 		;;
+	hcmt,wt9174|\
+	nradio,c2000pro)
+		c2000pro_check_image "$1"
+		return $?
+		;;
 	creatlentem,clt-r30b1|\
 	creatlentem,clt-r30b1-112m|\
 	hiveton,h5000m|\
 	nradio,c8-668gl|\
+	nradio,wt9500|\
 	zhao,7981r128)
 		# tar magic `ustar`
 		magic="$(dd if="$1" bs=1 skip=257 count=5 2>/dev/null)"
@@ -461,6 +557,10 @@ platform_check_image() {
 
 platform_copy_config() {
 	case "$(board_name)" in
+	hcmt,wt9174|\
+	nradio,c2000pro)
+		c2000pro_copy_config
+		;;
 	acer,predator-w6|\
 	acer,predator-w6d|\
 	acer,vero-w6m|\
@@ -481,6 +581,7 @@ platform_copy_config() {
 	jdcloud,re-cp-03|\
 	sl,3000-emmc|\
 	nradio,c8-668gl|\
+	nradio,wt9500|\
 	smartrg,sdg-8612|\
 	smartrg,sdg-8614|\
 	smartrg,sdg-8622|\

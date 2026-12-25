@@ -691,8 +691,24 @@ function handle_setup(data) {
     let cur_dev = all_devs[cur_devname];
     let phy = cur_dev ? update_radio_phy(cur_dev) : null;
 
-    if (data.config.disabled) {
-        // Disabled radios still complete setup after removing stale runtime state.
+    /*
+     * YWRT: netifd tears a radio down by sending a setup payload with an empty
+     * "interfaces" object (seen when the wireless device stops at shutdown).
+     * Treat it like a disabled radio: running the DAT converter on it would
+     * clear every SSIDx/WPAPSKx in the band DAT, and the next boot's DBDC
+     * merge runs before that band's DAT is rewritten again, so the 2.4G BSS
+     * would start as the driver fallback "HT_AP@". Keep the DAT intact.
+     */
+    let has_iface = false;
+    if (data.interfaces != null) {
+        for (let idx in data.interfaces) {
+            has_iface = true;
+            break;
+        }
+    }
+
+    if (data.config.disabled || !has_iface) {
+        // Disabled/empty radios still complete setup after removing stale state.
         if (cur_dev) {
             teardown_wpad(cur_dev);
             if (is_proplus_board())
@@ -717,7 +733,22 @@ function handle_setup(data) {
         return;
     }
 
-    cur_dev.profile_path = resolve_band_profile_path(cur_dev, all_devs);
+    /*
+     * YWRT: resolve both bands before either profile_path is rewritten.
+     * The Pro+ mapping swaps each band's raw l1profile entry for the
+     * sibling's, so resolving after overwriting returned the wrong file.
+     * Keep the sibling's effective path for the DBDC Channel token sync.
+     */
+    let eff_paths = {};
+    for (let devname, sib in all_devs) {
+        if (sib.INDEX == cur_dev.INDEX && sib.mainidx == cur_dev.mainidx)
+            eff_paths[devname] = resolve_band_profile_path(sib, all_devs);
+    }
+    for (let devname, sib in all_devs) {
+        if (eff_paths[devname] && devname != cur_devname)
+            sib.effective_profile_path = eff_paths[devname];
+    }
+    cur_dev.profile_path = eff_paths[cur_devname] || cur_dev.profile_path;
 
     /*
      * Pin this band to its own radio slot of the shared PHY. Without this

@@ -135,7 +135,6 @@ fi
 # prevent messages from clobbering the tarball when using stdout
 [ "$CONF_BACKUP" = "-" ] && export VERBOSE=0
 
-
 list_conffiles() {
 	if [ -f /usr/lib/opkg/status ]; then
 		awk '
@@ -371,7 +370,11 @@ type platform_check_image >/dev/null 2>/dev/null || {
 case "$IMAGE" in
 	http://*|\
 	https://*)
-		wget -O/tmp/sysupgrade.img "$IMAGE" || exit 1
+		if command -v wget >/dev/null 2>&1; then
+			wget -O/tmp/sysupgrade.img "$IMAGE" || exit 1
+		else
+			curl -fsSL -o /tmp/sysupgrade.img "$IMAGE" || exit 1
+		fi
 		IMAGE=/tmp/sysupgrade.img
 		;;
 esac

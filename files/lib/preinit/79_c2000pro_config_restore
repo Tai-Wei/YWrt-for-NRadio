@@ -1,0 +1,31 @@
+#!/bin/sh
+
+restore_c2000pro_config() {
+	local board idx magic
+
+	board="$(cat /tmp/sysinfo/board_name 2>/dev/null)"
+	case "$board" in
+	hcmt,wt9174|nradio,c2000pro)
+		;;
+	*)
+		return 0
+		;;
+	esac
+
+	idx="$(sed -n 's/^mtd\([0-9][0-9]*\): .* "rootfs_data"$/\1/p' /proc/mtd 2>/dev/null | head -n 1)"
+	[ -n "$idx" ] || return 0
+
+	magic="$(dd if="/dev/mtd$idx" bs=1 count=4 2>/dev/null | hexdump -v -n 4 -e '1/1 "%02x"')"
+	case "$magic" in
+	1f8b*)
+		dd if="/dev/mtd$idx" bs=512 2>/dev/null | gzip -cd > /tmp/sysupgrade.tar 2>/dev/null
+		[ -s /tmp/sysupgrade.tar ] || rm -f /tmp/sysupgrade.tar
+		mtd erase rootfs_data
+		;;
+	59575254)
+		mtd erase rootfs_data
+		;;
+	esac
+}
+
+boot_hook_add preinit_main restore_c2000pro_config
