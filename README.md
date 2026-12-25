@@ -105,6 +105,7 @@ Notes:
 - Thanks to the [OpenWrt](https://openwrt.org/) team and all its contributors
 - Thanks to the [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) team and all its contributors
 - Thanks to deepsleepv4 for their help and support
+- Thanks to Tai-Wei for their help and support
 
 ---
 

@@ -24,7 +24,6 @@ else
   WARP_VER:=2025.06.13~433271
 endif
 
-# mt_wifi.ko is built per chip, the other wifi7 modules are shared
 WIFI7_DIR:=$(KO)/$(if $(CONFIG_MTK_WIFI7_CHIP_MT7993),max,ultra)
 
 define Build/Compile

@@ -93,6 +93,7 @@ cd YWrt-for-NRadio
 - 感谢 [OpenWrt](https://openwrt.org/) 开发者团队及所有贡献者
 - 感谢 [ImmortalWrt](https://github.com/immortalwrt/immortalwrt) 开发者团队及所有贡献者
 - 感谢 deepsleepv4 的帮助与支持
+- 感谢 Tai-Wei 的帮助与支持
 
 ---
 

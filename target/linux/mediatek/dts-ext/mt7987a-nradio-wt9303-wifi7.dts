@@ -14,7 +14,6 @@
 		     "mediatek,mt7987a", "mediatek,mt7987";
 
 	memory {
-		/* as in the vendor tree */
 		reg = <0 0x40000000 0 0x10000000>;
 	};
 
@@ -116,7 +115,6 @@
 	status = "okay";
 };
 
-/* no port on this board, kept so that the port stays eth1 and the modem eth2 */
 &gmac0 {
 	status = "okay";
 	phy-mode = "2500base-x";
