@@ -14,7 +14,8 @@
 |---|---|---|---|---|
 | **C2000 Ultra** | 联发科 MT7987A | MT7992，WiFi 7 | 鼎桥 MT5700 | **v1.1.2** |
 | **C2000 pro+** | 联发科 MT7981B | AX3000，WiFi6 | 美格 SRM810 | **v1.1.2** |
-| C2000 / C2000 pro / C2000 plus / C2000 max | — | — | — | 暂不支持 |
+| **C2000 Max** | 联发科 MT7987A | MT7993，WiFi 7 | 鼎桥 MT5700 | 实验性，需自行编译 |
+| C2000 / C2000 pro / C2000 plus | — | — | — | 暂不支持 |
 
 > C2000 的六个型号是**不同的主板**，不是同一款设计的区域版本。
 > 刷机前请先核对机身标签上的型号。
@@ -34,18 +35,20 @@ cd YWrt-for-NRadio
 ./scripts/feeds install -a
 
 ./build.sh ultra     # C2000 Ultra
+./build.sh max       # C2000 Max
 ./build.sh proplus   # C2000 pro+
 ```
 
 `build.sh` 做了以下几件事：
 
-- 按机型把 `defconfig/` 下的预设（`c2000-ultra.config` 或 `c2000proplus.config`）
+- 按机型把 `defconfig/` 下的预设（`c2000-ultra.config`、
+  `c2000-max.config` 或 `c2000proplus.config`）
   拷成 `.config`；不带参数时沿用当前 `.config`
 - 若 `private-key.pem` / `public-key.pem` 缺失，用 `openssl` 生成 `apk` 签名密钥
 - 校验 `scripts/getver.sh` 输出的版本号是数字形式 —— 版本号格式不对会导致
   `base-files` 无法打包，进而被 `apk` 拒绝
 - `make defconfig` 之后校验 `=y` 符号数量，防止被截断或污染的 `.config` 混过检查
-- 按机型切换 `defconfig/config-6.12.{ultra,proplus}` 内核配置
+- 按机型切换 `defconfig/config-6.12.{ultra,proplus}` 内核配置（Max 与 Ultra 共用）
 - **Ultra 构建时临时合入 `files-ultra/`**（MT7992 固件与 DAT），退出时还原
 - **编译两遍。** 第二遍会把 `files/` 覆盖层重新铺进 `staging_dir`，
   并删掉缓存的 `root.squashfs`；只跑一遍会悄悄产出一个与上一版完全相同的镜像。
@@ -65,6 +68,7 @@ cd YWrt-for-NRadio
 |---|---|
 | `build.sh` | 构建外壳脚本：机型预设、apk 密钥、两遍编译 |
 | `defconfig/c2000-ultra.config` | C2000 Ultra 的预设 `.config` |
+| `defconfig/c2000-max.config` | C2000 Max 的预设 `.config` |
 | `defconfig/c2000proplus.config` | C2000 pro+ 的预设 `.config` |
 | `defconfig/config-6.12.*` | 两个机型各自的内核配置 |
 | `defconfig/low-mem-512m/` | 面向其它 SoC / 无线组合的预设，实验性质 |
@@ -78,8 +82,8 @@ cd YWrt-for-NRadio
 
 ## 已知限制
 
-- 仅支持 **C2000 Ultra** 与 **C2000 pro+**，两者固件互不通用；不要刷其它 C2000 型号。
-- 5G 模组仅适配随机型搭配的 **鼎桥 MT5700**（Ultra）与 **美格 SRM810**（pro+）；
+- 仅支持 **C2000 Ultra** 与 **C2000 pro+**，**C2000 Max** 为实验性支持，固件互不通用；不要刷其它 C2000 型号。
+- 5G 模组仅适配随机型搭配的 **鼎桥 MT5700**（Ultra、Max）与 **美格 SRM810**（pro+）；
   其它 4G/5G 模组尚未适配。
 - 短信功能仅外置卡槽 SIM 可开启；部分 SIM 开启 IMS 后可能无法自动注册 5G 网络。
 - 无线信道默认由驱动自动选择（可能落到 2.4 GHz 信道 12/13 或 5 GHz DFS 信道）；
