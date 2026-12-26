@@ -212,9 +212,9 @@ return view.extend({
 		o = s.option(form.Value, 'fastpath_mh_bind_rate', _('HNAT bind rate threshold (pps)'),
 			_('The smaller the threshold, the easier it is for the connection to be accelerated.'));
 		o.optional = true;
-		o.datatype = 'range(1,30)';
-		o.placeholder = 30;
-		o.default = 30;
+		o.datatype = 'range(2,30)';
+		o.placeholder = 2;
+		o.default = 2;
 		o.depends('fastpath', 'mediatek_hnat');
 
 		o = s.option(form.Flag, 'fastpath_mh_update_nfct', _('Enable HNAT counter update'),

@@ -56,7 +56,7 @@ start_service() {
 
 			local fastpath_mh_bind_rate fastpath_mh_update_nfct
 			# hnat bind rate
-			config_get "fastpath_mh_bind_rate" "config" "fastpath_mh_bind_rate" "30"
+			config_get "fastpath_mh_bind_rate" "config" "fastpath_mh_bind_rate" "2"
 			echo "1 $fastpath_mh_bind_rate" > "$hnat_path/hnat_setting"
 			# update hnat counter to nf_conntrack or not
 			config_get "fastpath_mh_update_nfct" "config" "fastpath_mh_update_nfct" "0"
