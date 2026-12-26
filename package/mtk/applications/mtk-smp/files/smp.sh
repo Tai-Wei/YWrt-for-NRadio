@@ -103,6 +103,11 @@ MT7990_whnat()
 		dbg "MT7990_whnat with $NUM_OF_WIFI Wi-Fi bands is not support"
 	fi
 
+	if [ "$NUM_OF_CPU" = "2" ]; then
+		CPU0_AFFINITY="$CPU0_AFFINITY $eth_tx $eth_rx2"
+		CPU1_AFFINITY="$CPU1_AFFINITY $eth_rx3 $usb"
+	fi
+
 	# Triple-core SoCs have no CPU3 to handle these IRQs.
 	if [ "$NUM_OF_CPU" = "3" ]; then
 		CPU1_AFFINITY="$CPU1_AFFINITY $eth_rx3"
