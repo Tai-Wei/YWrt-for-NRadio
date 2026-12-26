@@ -1,0 +1,26 @@
+Subject: [PATCH] fw4: list the ports under a bridge for software offload
+
+nft_flow_offload of the MediaTek kernel only takes a flow when the ports
+it enters and leaves through are in the flowtable. With br-lan in their
+place it takes none.
+
+--- a/root/usr/share/ucode/fw4.uc
++++ b/root/usr/share/ucode/fw4.uc
+@@ -565,12 +565,15 @@
+ 		let devices = this.resolve_hw_offload_devices();
+ 
+ 		if (!devices) {
++			let bus = ubus.connect();
++			let devstatus = bus?.call("network.device", "status") || {};
++
++			bus?.disconnect();
+ 			devices = [];
+ 
+ 			for (let zone in this.zones())
+ 				for (let device in zone.related_physdevs)
+-					if (fs.access(`/sys/class/net/${device}`))
+-						push(devices, device);
++					push(devices, ...resolve_lower_devices(devstatus, device));
+ 
+ 			devices = sort(uniq(devices));
+ 		}
