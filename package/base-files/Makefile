@@ -30,6 +30,8 @@ PKG_CONFIG_DEPENDS += \
 	CONFIG_PACKAGE_wifi-profile \
 	$(foreach feed,$(FEEDS_AVAILABLE),CONFIG_FEED_$(feed))
 
+STAMP_BUILT_DEPENDS:=$(if $(CONFIG_INCLUDE_CONFIG),$(wildcard $(BIN_DIR)/*.buildinfo))
+
 include $(INCLUDE_DIR)/package.mk
 
 ifneq ($(DUMP),1)

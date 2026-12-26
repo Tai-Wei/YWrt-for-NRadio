@@ -49,9 +49,10 @@ cd YWrt-for-NRadio
   `base-files` 无法打包，进而被 `apk` 拒绝
 - `make defconfig` 之后校验 `=y` 符号数量，防止被截断或污染的 `.config` 混过检查
 - 按机型切换 `defconfig/config-6.12.{ultra,proplus}` 内核配置（Max 与 Ultra 共用）
+- 在 pro+ 和 Max / Ultra 之间切换时先执行 `make clean`，避免把上一个机型的编译结果打进固件
 - **Ultra 构建时临时合入 `files-ultra/`**（MT7992 固件与 DAT），退出时还原
-- **编译两遍。** 第二遍会把 `files/` 覆盖层重新铺进 `staging_dir`，
-  并删掉缓存的 `root.squashfs`；只跑一遍会悄悄产出一个与上一版完全相同的镜像。
+- **每次都重新生成根文件系统。** 编译前先删掉安装标记、缓存的 `root.squashfs`
+  和旧镜像，保证 `files/` 的改动都进入新镜像。
 
 产物落在 `bin/targets/mediatek/filogic/`，脚本会打印 MD5。
 
@@ -66,7 +67,7 @@ cd YWrt-for-NRadio
 
 | 路径 | 内容 |
 |---|---|
-| `build.sh` | 构建外壳脚本：机型预设、apk 密钥、两遍编译 |
+| `build.sh` | 构建外壳脚本：机型预设、apk 密钥、重新生成根文件系统 |
 | `defconfig/c2000-ultra.config` | C2000 Ultra 的预设 `.config` |
 | `defconfig/c2000-max.config` | C2000 Max 的预设 `.config` |
 | `defconfig/c2000proplus.config` | C2000 pro+ 的预设 `.config` |

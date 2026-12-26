@@ -97,6 +97,12 @@ DEVICES=$(sed -n -E 's/^CONFIG_TARGET_[a-z0-9]+_[a-z0-9]+_DEVICE_(.*)=y$/\1/p; s
 OUTDIR="bin/targets/$BOARD/$SUBTARGET"
 KCFG=defconfig/config-6.12.proplus
 case " $DEVICES " in *" mediatek_nradio_c2000_ultra "*|*" mediatek_nradio_c2000_max "*) KCFG=defconfig/config-6.12.ultra ;; esac
+if [ "$(cat build_dir/.kernel-preset 2>/dev/null)" != "$KCFG" ]; then
+	echo "notice: switching to $KCFG, running make clean"
+	make clean
+	mkdir -p build_dir
+	echo "$KCFG" > build_dir/.kernel-preset
+fi
 if [ -f "$KCFG" ] && ! cmp -s "$KCFG" target/linux/mediatek/filogic/config-6.12; then
 	cp -f "$KCFG" target/linux/mediatek/filogic/config-6.12
 	rm -rf build_dir/target-*/linux-mediatek_filogic
@@ -131,25 +137,19 @@ case " $DEVICES " in
 esac
 
 echo
-echo "############ build, first pass $(date '+%F %T') ############"
-if ! make -j"$JOBS"; then
-	echo
-	echo "############ first pass failed, re-running with V=s to expose the real error ############"
-	make -j"$JOBS" V=s 2>&1 | tail -n 400 || true
-	echo "############ end of verbose re-run ############"
-	exit 1
-fi
-
-echo
-echo "############ build, second pass $(date '+%F %T') ############"
-R=$(ls -d staging_dir/target-*/root-mediatek 2>/dev/null | head -1)
+echo "############ build $(date '+%F %T') ############"
 rm -f staging_dir/target-*/stamp/.target_install
 rm -f staging_dir/target-*/stamp/.package_install
 rm -f build_dir/target-*/linux-mediatek_filogic/root.squashfs*
 mkdir -p "$OUTDIR"
 rm -f "$OUTDIR"/*.tar "$OUTDIR"/*.bin "$OUTDIR"/*.itb
-[ -n "$R" ] && cp -a files/. "$R/" 2>/dev/null || true
-make -j"$JOBS"
+if ! make -j"$JOBS"; then
+	echo
+	echo "############ build failed, re-running with V=s to expose the real error ############"
+	make -j"$JOBS" V=s 2>&1 | tail -n 400 || true
+	echo "############ end of verbose re-run ############"
+	exit 1
+fi
 
 echo
 echo "############ result $(date '+%F %T') ############"

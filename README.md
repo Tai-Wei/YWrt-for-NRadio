@@ -53,11 +53,13 @@ cd YWrt-for-NRadio
   polluted `.config` cannot slip through
 - switches the kernel config to `defconfig/config-6.12.{ultra,proplus}`
   according to the model (the Max uses the Ultra kernel config)
+- runs `make clean` when switching between the pro+ and the Max or Ultra, so
+  nothing built for the other model ends up in the image
 - **merges `files-ultra/` temporarily** (MT7992 firmware and DAT) for Ultra
   builds and removes it again on exit
-- **builds twice.** The second pass reinstalls the `files/` overlay into
-  `staging_dir` and drops the cached `root.squashfs`, because a single pass
-  silently produces an image identical to the previous one.
+- **always rebuilds the root filesystem.** The install stamps, the cached
+  `root.squashfs` and the old images are removed before `make`, so changes in
+  `files/` always reach the image.
 
 Output lands in `bin/targets/mediatek/filogic/` and the script prints the MD5.
 
@@ -73,7 +75,7 @@ Notes:
 
 | Path | Contents |
 |---|---|
-| `build.sh` | build wrapper: model preset, apk keys, two-pass build |
+| `build.sh` | build wrapper: model preset, apk keys, rootfs rebuild |
 | `defconfig/c2000-ultra.config` | preset `.config` for the C2000 Ultra |
 | `defconfig/c2000-max.config` | preset `.config` for the C2000 Max |
 | `defconfig/c2000proplus.config` | preset `.config` for the C2000 pro+ |
