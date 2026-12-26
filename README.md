@@ -132,6 +132,6 @@ own risk.
 
 YWrt 是给**鲲鹏无限 NRadio C2000 系列**做的 OpenWrt 固件，基于 ImmortalWrt 25.12。
 
-- **支持 C2000 Ultra（MT7987A + MT7992，鼎桥 MT5700 模组）与 C2000 pro+（MT7981B + MT7976，美格 SRM810 模组）**。两个机型的固件互不通用，C2000 系列其它型号**不要跨型号刷**。
+- **支持 C2000 Ultra（MT7987A + MT7992，鼎桥 MT5700 模组）、 C2000 Max（MT7987B + MT7993，鼎桥 MT5700 模组）与 C2000 pro+（MT7981B + MT7976，美格 SRM810 模组）**。三个机型的固件互不通用，C2000 系列其它型号**不要跨型号刷**。
 
 完整刷机步骤和已知问题见 [Releases](https://github.com/Yujishuo/YWrt-for-NRadio/releases) 页面里的说明。
