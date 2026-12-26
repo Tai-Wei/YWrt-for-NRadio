@@ -42,6 +42,11 @@ define Package/ca-bundle
   PROVIDES:=@ca-certs @ca-certificates-any
 endef
 
+define Build/Compile
+	$(call Build/Compile/Default,clean)
+	$(call Build/Compile/Default,)
+endef
+
 define Build/Install
 	mkdir -p \
 		$(PKG_INSTALL_DIR)/usr/sbin \
