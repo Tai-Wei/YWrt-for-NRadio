@@ -46,6 +46,9 @@ endef
 
 define KernelPackage/mt_wifi7/install
 	$(CP) -a $(PKGDIR)/extra/kmod-mt_wifi7/. $(1)/
+ifeq ($(CONFIG_MTK_WIFI7_CHIP_MT7992),y)
+	$(CP) -a $(PKGDIR)/extra-ultra/kmod-mt_wifi7/. $(1)/
+endif
 	$(INSTALL_DIR) $(1)/$(MODULES_SUBDIR)
 	$(INSTALL_BIN) $(WIFI7_DIR)/mt_wifi.ko $(1)/$(MODULES_SUBDIR)/
 endef
@@ -64,6 +67,9 @@ endef
 
 define KernelPackage/mt_hwifi/install
 	$(CP) -a $(PKGDIR)/extra/kmod-mt_hwifi/. $(1)/
+ifeq ($(CONFIG_MTK_HWIFI_MT7992),y)
+	$(CP) -a $(PKGDIR)/extra-ultra/kmod-mt_hwifi/. $(1)/
+endif
 	$(INSTALL_DIR) $(1)/$(MODULES_SUBDIR)
 	$(INSTALL_BIN) $(KO)/ultra/mtk_hwifi.ko $(1)/$(MODULES_SUBDIR)/
 endef
