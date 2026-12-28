@@ -89,6 +89,9 @@
 	gmac0: mac@0 {
 		compatible = "mediatek,eth-mac";
 		reg = <0>;
+
+		nvmem-cells = <&macaddr_bdinfo 0>;
+		nvmem-cell-names = "mac-address";
 		phy-mode = "sgmii";
 		phy-handle = <&phy_jl2xx1>;
 
@@ -98,6 +101,8 @@
 	gmac1: mac@1 {
 		compatible = "mediatek,eth-mac";
 		reg = <1>;
+		nvmem-cells = <&macaddr_bdinfo 1>;
+		nvmem-cell-names = "mac-address";
 		phy-mode = "gmii";
 		phy-handle = <&int_gbe_phy>;
 	};
@@ -156,10 +161,22 @@
 				read-only;
 			};
 
-			partition@58000 {
+			bdinfo: partition@58000 {
 				label = "bdinfo";
 				reg = <0x58000 0x8000>;
 				read-only;
+
+				nvmem-layout {
+					compatible = "fixed-layout";
+					#address-cells = <1>;
+					#size-cells = <1>;
+
+					macaddr_bdinfo: macaddr@9 {
+						compatible = "mac-base";
+						reg = <0x9 0x6>;
+						#nvmem-cell-cells = <1>;
+					};
+				};
 			};
 
 			partition@60000 {

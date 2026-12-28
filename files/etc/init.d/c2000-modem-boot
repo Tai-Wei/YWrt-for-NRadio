@@ -111,20 +111,57 @@ simslot_of() {
 }
 
 simslot_send() {
-	local n="${1:-1}" slot port sent=""
+	local n="${1:-1}" limit="${2:-60}" slot exp port out p t0 sent=""
 
 	slot=$(simslot_of "$n")
-	for port in $(at_ports); do
-		if printf 'AT^SIMSLOT=%s\r' "$slot" > "$port" 2>/dev/null; then
-			sent="$sent $port"
+	[ "$slot" = "2" ] && exp="0,0,1,1" || exp="1,1,0,0"
+	if [ ! -x /usr/bin/c2000-at ]; then
+		for port in $(at_ports); do
+			if printf 'AT^SIMSLOT=%s\r' "$slot" > "$port" 2>/dev/null; then
+				sent="$sent $port"
+			fi
+		done
+		if [ -n "$sent" ]; then
+			logger -t c2000-modem-boot "simslot: AT^SIMSLOT=$slot ->$sent (sim=$n, 盲发)"
+			return 0
 		fi
-	done
-	if [ -n "$sent" ]; then
-		logger -t c2000-modem-boot "simslot: AT^SIMSLOT=$slot ->$sent (sim=$n)"
-		return 0
+		logger -t c2000-modem-boot "simslot: 无 AT 口，AT^SIMSLOT=$slot 未发送 (sim=$n)"
+		return 1
 	fi
-	logger -t c2000-modem-boot "simslot: 无 AT 口，AT^SIMSLOT=$slot 未发送 (sim=$n)"
-	return 1
+
+	t0=$(date +%s)
+	while :; do
+		port=""
+		for p in $(at_ports); do
+			if /usr/bin/c2000-at "$p" probe 4000 >/dev/null 2>&1; then
+				port="$p"
+				break
+			fi
+		done
+		if [ -n "$port" ]; then
+			out=$(/usr/bin/c2000-at "$port" run 3000 'AT^SIMSLOT?' 2>/dev/null | tr -d '\r ')
+			case "$out" in
+			*"^SIMSLOT:$exp"*)
+				logger -t c2000-modem-boot "simslot: USIM$slot 已生效 ($port, sim=$n)"
+				return 0
+				;;
+			esac
+			/usr/bin/c2000-at "$port" run 3000 "AT^SIMSLOT=$slot" >/dev/null 2>&1
+			out=$(/usr/bin/c2000-at "$port" run 3000 'AT^SIMSLOT?' 2>/dev/null | tr -d '\r ')
+			case "$out" in
+			*"^SIMSLOT:$exp"*)
+				logger -t c2000-modem-boot "simslot: AT^SIMSLOT=$slot -> $port 已生效 (sim=$n)"
+				return 0
+				;;
+			esac
+			logger -t c2000-modem-boot "simslot: AT^SIMSLOT=$slot -> $port 未确认，重试"
+		fi
+		if [ $(($(date +%s) - t0)) -ge "$limit" ]; then
+			logger -t c2000-modem-boot "simslot: ${limit}s 内未能让 USIM$slot 生效 (sim=$n)"
+			return 1
+		fi
+		sleep 2
+	done
 }
 
 at_ports() {
@@ -169,13 +206,7 @@ modem_reset_boot() {
 	fi
 
 	n=$(cat "$SIM_CONF" 2>/dev/null | tr -d '\r\n')
-	simslot_send "${n:-1}"
-	sleep 1
-
-	port=$(at_ports | head -1)
-	if [ -n "$port" ] && [ -x /usr/bin/c2000-at ]; then
-		( /usr/bin/c2000-at "$port" probe 4000 >/dev/null 2>&1 ) &
-	fi
+	simslot_send "${n:-1}" 90
 
 	j=0
 	while [ $j -lt 60 ]; do

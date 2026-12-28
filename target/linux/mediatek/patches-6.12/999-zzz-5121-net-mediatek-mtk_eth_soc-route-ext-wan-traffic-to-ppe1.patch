@@ -1,0 +1,38 @@
+--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+@@ -383,6 +383,9 @@
+ struct net_device *g_rx_ppdev;
+ EXPORT_SYMBOL(g_rx_ppdev);
+ 
++u8 g_hnat_ext_ppe1;
++EXPORT_SYMBOL(g_hnat_ext_ppe1);
++
+ void mtk_w32(struct mtk_eth *eth, u32 val, unsigned reg)
+ {
+ 	__raw_writel(val, eth->base + reg);
+@@ -2297,9 +2300,13 @@
+ 	state.tx_buf->data = skb;
+ 
+ #if defined(CONFIG_NET_MEDIATEK_HNAT) || defined(CONFIG_NET_MEDIATEK_HNAT_MODULE)
+-	if (HNAT_SKB_CB2(skb)->magic == 0x78681415) {
++	if (HNAT_SKB_CB2(skb)->magic == 0x78681415 ||
++	    HNAT_SKB_CB2(skb)->magic == 0x78682415) {
++		u32 fport = (HNAT_SKB_CB2(skb)->magic == 0x78682415) ?
++			    PSE_PPE1_PORT : PSE_PPE0_PORT;
++
+ 		itxd->txd4 &= ~(0xf << TX_DMA_FPORT_SHIFT_V2);
+-		itxd->txd4 |= 0x3 << TX_DMA_FPORT_SHIFT_V2;
++		itxd->txd4 |= fport << TX_DMA_FPORT_SHIFT_V2;
+ 	}
+ #endif
+ 
+@@ -2933,6 +2940,9 @@
+ 		    mac < eth->soc->ppe_num)
+ 			ppe_idx = mac;
+ 
++		if (unlikely(to_ppd) && g_hnat_ext_ppe1)
++			ppe_idx = 1;
++
+ 		if (unlikely(test_bit(MTK_RESETTING, &eth->state)))
+ 			goto release_desc;
+ 

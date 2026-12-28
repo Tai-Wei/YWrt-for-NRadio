@@ -1,0 +1,49 @@
+--- a/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
++++ b/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
+@@ -18,6 +18,8 @@
+ #include <linux/netdevice.h>
+ #include "../mtk_eth_soc.h"
+ 
++extern u8 g_hnat_ext_ppe1;
++
+ #define HNAT_SKB_CB2(__skb) ((struct hnat_skb_cb2 *)&((__skb)->cb[44]))
+ struct hnat_skb_cb2 {
+ 	__u32 magic;
+@@ -170,6 +172,7 @@
+ #define set_from_extge(skb) (HNAT_SKB_CB2(skb)->magic = 0x78786688)
+ #define clr_from_extge(skb) (HNAT_SKB_CB2(skb)->magic = 0x0)
+ #define set_to_ppe(skb) (HNAT_SKB_CB2(skb)->magic = 0x78681415)
++#define set_to_ppe1(skb) (HNAT_SKB_CB2(skb)->magic = 0x78682415)
+ #define is_from_extge(skb) (HNAT_SKB_CB2(skb)->magic == 0x78786688)
+ #define is_magic_tag_valid(skb) (skb_hnat_magic_tag(skb) == HNAT_MAGIC_TAG)
+ #define is_hnat_info_filled(skb) (skb_hnat_filled(skb) == HNAT_INFO_FILLED)
+--- a/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c
++++ b/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c
+@@ -1861,6 +1861,10 @@
+ 
+ 	dev_info(&pdev->dev, "ppe num = %d\n", hnat_priv->ppe_num);
+ 
++#if defined(CONFIG_MEDIATEK_NETSYS_V2)
++	g_hnat_ext_ppe1 = (hnat_priv->ppe_num >= 2) ? 1 : 0;
++#endif
++
+ 	res = platform_get_resource(pdev, IORESOURCE_MEM, 0);
+ 	if (!res) {
+ 		err = -ENOENT;
+--- a/drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c
++++ b/drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c
+@@ -852,7 +852,14 @@
+ 
+ 		skb_set_network_header(skb, 0);
+ 		skb_push(skb, ETH_HLEN);
++#if defined(CONFIG_MEDIATEK_NETSYS_V2)
++		if (CFG_PPE_NUM >= 2)
++			set_to_ppe1(skb);
++		else
++			set_to_ppe(skb);
++#else
+ 		set_to_ppe(skb);
++#endif
+ 
+ 		vlan_id = skb_vlan_tag_get_id(skb);
+ 		if (vlan_id) {
