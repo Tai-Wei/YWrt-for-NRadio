@@ -1,0 +1,29 @@
+--- a/drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c
++++ b/drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c
+@@ -1366,6 +1366,8 @@ mtk_hnat_ipv6_nf_pre_routing(void *priv, struct sk_buf
+ 			 unlikely(skb_cow(skb, FOE_INFO_LEN + ETH_HLEN)))
+ 			return NF_ACCEPT;
+ 
++		if (!is_from_extge(skb))
++			memset(skb_hnat_info(skb), 0, sizeof(struct hnat_desc));
+ 		skb_hnat_alg(skb) = 0;
+ 		skb_hnat_filled(skb) = 0;
+ 		skb_hnat_magic_tag(skb) = HNAT_MAGIC_TAG;
+@@ -1498,6 +1500,8 @@ mtk_hnat_ipv4_nf_pre_routing(void *priv, struct sk_buf
+ 			 unlikely(skb_cow(skb, FOE_INFO_LEN + ETH_HLEN)))
+ 			return NF_ACCEPT;
+ 
++		if (!is_from_extge(skb))
++			memset(skb_hnat_info(skb), 0, sizeof(struct hnat_desc));
+ 		skb_hnat_alg(skb) = 0;
+ 		skb_hnat_filled(skb) = 0;
+ 		skb_hnat_magic_tag(skb) = HNAT_MAGIC_TAG;
+@@ -1695,6 +1699,8 @@ mtk_hnat_br_nf_local_in(void *priv, struct sk_buff *sk
+ 			 unlikely(skb_cow(skb, FOE_INFO_LEN + ETH_HLEN)))
+ 			return NF_ACCEPT;
+ 
++		if (!is_from_extge(skb))
++			memset(skb_hnat_info(skb), 0, sizeof(struct hnat_desc));
+ 		skb_hnat_alg(skb) = 0;
+ 		skb_hnat_filled(skb) = 0;
+ 		skb_hnat_magic_tag(skb) = HNAT_MAGIC_TAG;
