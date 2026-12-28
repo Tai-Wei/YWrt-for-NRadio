@@ -1,0 +1,87 @@
+--- a/drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c
++++ b/drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c
+@@ -47,6 +47,8 @@
+ #define do_mape_w2l_fast(dev, skb)                                          \
+ 		(mape_toggle && IS_WAN(dev) && (!is_from_mape(skb)))
+ 
++#define EXT_SLOT_WAN	(MAX_EXT_DEVS + 1)
++
+ static struct ipv6hdr mape_l2w_v6h;
+ static struct ipv6hdr mape_w2l_v6h;
+ 
+@@ -153,6 +155,24 @@ static inline struct net_device *get_dev
+ 	return dev;
+ }
+ 
++static inline int get_slot_from_dev(const struct net_device *dev)
++{
++	int i;
++
++	for (i = 0; i < MAX_EXT_DEVS && hnat_priv->ext_if[i]; i++) {
++		if (dev == hnat_priv->ext_if[i]->dev)
++			return i + 1;
++	}
++	return 0;
++}
++
++static inline struct net_device *get_dev_from_slot(int slot)
++{
++	if (!slot || slot > MAX_EXT_DEVS || !hnat_priv->ext_if[slot - 1])
++		return NULL;
++	return hnat_priv->ext_if[slot - 1]->dev;
++}
++
+ static inline struct net_device *get_wandev_from_index(int index)
+ {
+ 	if (!hnat_priv->g_wandev)
+@@ -949,15 +969,7 @@ static unsigned int do_hnat_ge_to_ext(st
+ 	else
+ 		index = entry->ipv6_5t_route.act_dp & UDF_PINGPONG_IFIDX;
+ 
+-	dev = get_dev_from_index(index);
+-	if (!dev) {
+-		if (debug_level >= 7)
+-			trace_printk("%s: called from %s. Get wifi interface fail\n",
+-				     __func__, func);
+-		return 0;
+-	}
+-
+-	skb->dev = dev;
++	skb->dev = get_dev_from_slot(index);
+ 
+ 	if (IS_HQOS_MODE && eth_hdr(skb)->h_proto == HQOS_MAGIC_TAG) {
+ 		skb = skb_unshare(skb, GFP_ATOMIC);
+@@ -983,9 +995,9 @@ static unsigned int do_hnat_ge_to_ext(st
+ 		return 0;
+ 	}
+ 
+-	if (mape_toggle) {
++	if (mape_toggle && index == EXT_SLOT_WAN) {
+ 		/* Add ipv6 header mape for lan/wlan -->wan */
+-		dev = get_wandev_from_index(index);
++		dev = hnat_priv->g_wandev;
+ 		if (dev) {
+ 			if (!mape_add_ipv6_hdr(skb, mape_l2w_v6h)) {
+ 				skb_set_network_header(skb, 0);
+@@ -3057,7 +3069,7 @@ hnat_entry_bind:
+ 			gmac = NR_PDMA_PORT;
+ 			/* Set act_dp = wan_dev */
+ 			entry.ipv4_hnapt.act_dp &= ~UDF_PINGPONG_IFIDX;
+-			entry.ipv4_hnapt.act_dp |= dev->ifindex & UDF_PINGPONG_IFIDX;
++			entry.ipv4_hnapt.act_dp |= EXT_SLOT_WAN;
+ 		}
+ 	} else if (IS_EXT(dev) && (FROM_GE_PPD(skb) || FROM_GE_LAN_GRP(skb) ||
+ 		   FROM_GE_WAN(skb) || FROM_GE_VIRTUAL(skb) || FROM_WED(skb) || FROM_EXT(skb))) {
+@@ -3080,10 +3092,10 @@ hnat_entry_bind:
+ 		gmac = NR_PDMA_PORT;
+ 		if (IS_IPV4_GRP(foe) || IS_L2_BRIDGE(foe)) {
+ 			entry.ipv4_hnapt.act_dp &= ~UDF_PINGPONG_IFIDX;
+-			entry.ipv4_hnapt.act_dp |= dev->ifindex & UDF_PINGPONG_IFIDX;
++			entry.ipv4_hnapt.act_dp |= get_slot_from_dev(dev);
+ 		} else {
+ 			entry.ipv6_5t_route.act_dp &= ~UDF_PINGPONG_IFIDX;
+-			entry.ipv6_5t_route.act_dp |= dev->ifindex & UDF_PINGPONG_IFIDX;
++			entry.ipv6_5t_route.act_dp |= get_slot_from_dev(dev);
+ 		}
+ 	} else {
+ 		gmac = -EINVAL;
