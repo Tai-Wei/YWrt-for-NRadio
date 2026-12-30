@@ -8,14 +8,10 @@ uci -q set dhcp.lan.ra='server'
 uci -q set dhcp.lan.dhcpv6='disabled'
 uci -q set dhcp.lan.ndp='disabled'
 uci -q set dhcp.lan.ra_slaac='1'
+uci -q set dhcp.lan.max_preferred_lifetime='900'
+uci -q set dhcp.lan.max_valid_lifetime='1800'
 
-uci -q set dhcp.wwan='dhcp'
-uci -q set dhcp.wwan.interface='wwan'
-uci -q set dhcp.wwan.ignore='1'
-uci -q set dhcp.wwan.master='1'
-uci -q set dhcp.wwan.ra='relay'
-uci -q set dhcp.wwan.dhcpv6='relay'
-uci -q delete dhcp.wwan.ndp
+uci -q delete dhcp.wwan
 
 uci -q commit dhcp
 
