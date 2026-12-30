@@ -1,4 +1,7 @@
 # Put your custom commands here that should be executed once
 # the system init finished. By default this file does nothing.
 
+touch /lib/apk/db/installed 2>/dev/null
+[ -f /usr/lib/opkg/status ] && touch /usr/lib/opkg/status 2>/dev/null
+
 exit 0
