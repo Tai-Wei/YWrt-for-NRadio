@@ -572,21 +572,21 @@ cells_raw() {
 }
 
 cells_json() {
-	local raw="$1" per band dla dlf dlb ula ulf ulb rat out="" sep=""
+	local raw="$1" band dlf dlb ulf ulb rat unit out="" sep=""
 
 	[ -n "$raw" ] || { printf '[]'; return; }
 
 	set -- $(printf '%s' "$raw" | tr ',' ' ')
-	[ $# -ge 3 ] || { printf '[]'; return; }
-
-	per="$2"
-	is_num "$per" || per=7
-	[ "$per" -ge 3 ] || per=7
+	case "$2" in
+		6) rat=LTE; unit=100 ;;
+		7) rat=NR; unit=1 ;;
+		*) printf '[]'; return ;;
+	esac
 	shift 2
 
-	while [ $# -ge "$per" ]; do
-		band=$1; dla=$2; dlf=$3; dlb=$4; ula=$5; ulf=$6; ulb=$7
-		shift "$per"
+	while [ $# -ge 7 ]; do
+		band=$1; dlf=$3; dlb=$4; ulf=$6; ulb=$7
+		shift 7
 
 		is_num "$band" || continue
 		is_num "$dlf"  || continue
@@ -594,20 +594,7 @@ cells_json() {
 		is_num "$ulf"  || ulf=0
 		is_num "$ulb"  || ulb=0
 
-		rat=LTE
-		if is_num "$dla"; then
-			if [ "$(( dla * 5 ))" = "$dlf" ]; then
-				rat=NR
-			elif [ "$dla" -ge 600000 ] && [ "$dla" -le 2016666 ] && \
-			     [ "$(( 3000000 + (dla - 600000) * 15 ))" = "$dlf" ]; then
-				rat=NR
-			elif [ "$dla" -ge 2016667 ] && \
-			     [ "$(( 24250000 + (dla - 2016667) * 60 ))" = "$dlf" ]; then
-				rat=NR
-			fi
-		fi
-
-		out="$out$sep{\"band\":$band,\"rat\":\"$rat\",\"dl_freq_khz\":$dlf,\"dl_bw_khz\":$dlb,\"ul_freq_khz\":$ulf,\"ul_bw_khz\":$ulb}"
+		out="$out$sep{\"band\":$band,\"rat\":\"$rat\",\"dl_freq_khz\":$(( dlf * unit )),\"dl_bw_khz\":$dlb,\"ul_freq_khz\":$(( ulf * unit )),\"ul_bw_khz\":$ulb}"
 		sep=","
 	done
 
