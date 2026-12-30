@@ -433,6 +433,25 @@ modem_apn() {
 	echo "$a"
 }
 
+modem_autodial() {
+	local at want line i
+	at=$(cached_at 2>/dev/null)
+	want="1,1,\"IPV4V6\",\"$(modem_apn)\""
+	for i in 1 2; do
+		line=$(at_run "$at" "AT^SETAUTODIAL?" 3 | tr -d '\r' | sed -n 's/^.*SETAUTODIAL: *//p' | head -1 | cut -d, -f1-4)
+		[ "$i" = 1 ] && [ -n "$line" ] && [ "$line" != "$want" ] || break
+		at_run "$at" "AT^SETAUTODIAL=$want" 4 >/dev/null 2>&1
+	done
+	[ "$line" = "$want" ] || { rm -f "$STATEDIR/autodial"; return 1; }
+	: > "$STATEDIR/autodial"
+}
+
+radio_lock() {
+	mkdir -p /var/lock
+	exec 201>/var/lock/c2000-radio.lock
+	flock "$@" 201
+}
+
 modem_carrier() {
 	local netif
 	netif=$(cat "$STATEDIR/iface" 2>/dev/null)
@@ -743,7 +762,7 @@ cmd_status() {
 }
 
 cmd_daemon() {
-	local n=0 reconciled=0 gpio_before gpio_want force=0 sms_init=0
+	local n=0 reconciled=0 gpio_before gpio_want force=0 sms_init=0 miss=0
 
 	if [ -s "$STATEDIR/daemon.pid" ]; then
 		local oldpid
@@ -754,6 +773,7 @@ cmd_daemon() {
 		fi
 	fi
 	echo $$ > "$STATEDIR/daemon.pid"
+	rm -f "$STATEDIR/autodial"
 
 	gpio_want=$(sim_gpio_level "$(sim_slot_cfg)")
 	gpio_before=$(sim_get_gpio 2>/dev/null)
@@ -784,11 +804,17 @@ cmd_daemon() {
 				continue
 			fi
 		fi
+		if [ -f "$STATEDIR/autodial" ] && ! sim_auto_running && [ "$(modem_carrier)" != "1" ]; then
+			miss=$((miss + 1))
+			[ "$miss" -ge 3 ] && { ( cmd_redial ); miss=0; }
+		else
+			miss=0
+		fi
 		if sim_auto_running; then
 			refresh_status_light
 		elif [ $((n % 2)) -eq 0 ]; then
 			refresh_status
-			if [ "$reconciled" = "1" ]; then
+			if [ ! -f "$STATEDIR/autodial" ]; then
 				modem_dial "" 3 30
 			fi
 			sim_auto_maybe
@@ -814,19 +840,39 @@ refresh_status_light() {
 }
 
 cmd_reconnect() {
-	local netif i
+	local netif i c down=0
 	netif=$(find_netif) || { echo '{"ok":false,"msg":"modem not found"}'; return 1; }
-	uci set network.wwan.device="$netif"
-	uci commit network
-	sim_at_value "AT^NDISDUP=1,0" >/dev/null 2>&1
-	for i in 1 2 3 4 5; do
-		sleep 1
-		[ "$(modem_carrier)" = "1" ] || break
-	done
-	modem_dial "" 3 30 >/dev/null 2>&1
-	ifup wwan 2>/dev/null
+	if modem_autodial && [ "$(uci -q get network.wwan.device)" = "$netif" ] && [ "$(modem_carrier)" = "1" ]; then
+		sim_at_value "AT^NDISDUP=1,0" >/dev/null 2>&1
+		for i in $(seq 1 15); do
+			sleep 1
+			c=$(modem_carrier)
+			[ "$c" = "0" ] && down=1
+			[ "$c" = "1" ] && [ "$down" = "1" ] && break
+		done
+	else
+		uci set network.wwan.device="$netif"
+		uci commit network
+		[ -f "$STATEDIR/autodial" ] && radio_lock -s
+		sim_at_value "AT^NDISDUP=1,0" >/dev/null 2>&1
+		for i in 1 2 3 4 5; do
+			sleep 1
+			[ "$(modem_carrier)" = "1" ] || break
+		done
+		modem_dial "" 3 30 >/dev/null 2>&1
+		ifup wwan 2>/dev/null
+	fi
 	rm -f "$STATUS"
 	echo '{"ok":true}'
+}
+
+cmd_redial() {
+	[ -f "$STATEDIR/autodial" ] || return 0
+	radio_lock -xn || return 0
+	[ "$(modem_carrier)" = "1" ] && return 0
+	local at
+	at=$(cached_at 2>/dev/null) || return 0
+	at_run "$at" "AT^NDISDUP=1,1,\"$(modem_apn)\"" 4 >/dev/null 2>&1
 }
 
 sim_reconcile() {
@@ -866,26 +912,30 @@ sim_reconcile() {
 
 	need_hw=0
 	[ "$mismatch" = "1" ] && need_hw=1
+	radio_lock -s
 
 	if [ "$need_hw" = "1" ]; then
 		log "调平：mismatch=$mismatch fresh=$([ -f "$STATEDIR/fresh_flash" ] && echo 是 || echo 否) gpio=$gpio/$wgpio usim=${cur:-未知}/$want pin=${pin:-无应答} → 走完整换卡序列"
 		sim_apply_slot "$cfg"
 		[ -n "$at" ] && [ -c "$at" ] && echo "$at" > "$STATEDIR/at" 2>/dev/null
 		pin=$(sim_wait_sim 60)
-		modem_dial "$at" 2 180
+		modem_autodial
+		modem_dial "" 2 180
 		rm -f "$STATUS" "$STATEDIR/fresh_flash"
 	else
 		log "调平：卡位 $cfg 已就位（force=$force pin=$pin usim=${cur:-空}；@${t0}s 找AT+$((t_at-t0))s 等SIM+$((t_pin-t_at))s 读卡号+$((t_usim-t_pin))s），先不动射频直接拨号"
+		modem_autodial
 		if ! modem_dial "$at" 2 180; then
 			log "直接拨不通 → 走完整换卡序列（gpio→SCICHG→HVSST→复位）再拨"
 			sim_apply_slot "$cfg"
 			[ -n "$at" ] && [ -c "$at" ] && echo "$at" > "$STATEDIR/at" 2>/dev/null
 			pin=$(sim_wait_sim 60)
-			modem_dial "$at" 2 180
+			modem_dial "" 2 180
 		fi
 		rm -f "$STATUS"
 	fi
 	: > "$STATEDIR/sim_applied"
+	exec 201>&-
 	return 0
 }
 
@@ -1136,6 +1186,7 @@ cmd_simswitch() {
 cmd_simdo() {
 	local prev="$1" slot="$2" mode="${3:-manual}" pin at iccid
 
+	radio_lock -s
 	sim_result_write running "正在切换到卡位 $slot · $(sim_slot_name "$slot")…" "" 0 0 "$slot"
 
 	if ! sim_apply_slot "$slot"; then
@@ -1188,6 +1239,7 @@ cmd_simauto() {
 	fi
 	echo $$ > "$STATEDIR/simauto.pid"
 	rm -f "$STATEDIR/simauto.stop"
+	radio_lock -s
 	sim_result_write running "正在准备自动轮询…" "" 0 "$rounds" "$prev"
 
 	log "自动轮询开始：卡位 1..$max，最多 $rounds 轮，起始卡位 $prev"
@@ -1389,6 +1441,7 @@ sms_apply_ims() {
 	*) target_ceus=1; ims="0,0,0"; apn="" ;;
 	esac
 	at=$(sms_port) || return 1
+	radio_lock -s
 
 	at_run "$at" "AT+CGDCONT=5,\"IPV4V6\",\"$apn\",\"\",0,0,0,0,1,1,1" 3 >/dev/null 2>&1
 
@@ -1429,8 +1482,8 @@ sms_apply_ims() {
 	ceus=$(printf '%s\n' "$out" | sed -n 's/^+CEUS: *\([0-9]*\).*/\1/p' | tail -n 1)
 	out=$(at_run "$at" "AT^IMSSWITCH?" 2 2>/dev/null | tr -d "\r")
 	cav=$(printf '%s\n' "$out" | sed -n 's/^.IMSSWITCH: *\([0-9],[0-9],[0-9]\).*/\1/p' | tail -n 1)
-	[ "$ceus" = "$target_ceus" ] && [ "$cav" = "$ims" ] || return 1
-	return 0
+	exec 201>&-
+	[ "$ceus" = "$target_ceus" ] && [ "$cav" = "$ims" ]
 }
 
 sms_slot_stype() {
@@ -1545,6 +1598,7 @@ case "$1" in
 	daemon)    cmd_daemon ;;
 	ensure)    ensure_iface ;;
 	reconnect) cmd_reconnect ;;
+	redial)    cmd_redial ;;
 	at)        shift; port=$(cached_at) || exit 1; at_run "$port" "$*" 4 | tr -d '\r' ;;
 	switch)    shift; cmd_switch "$@" ;;
 	siminfo)   cmd_siminfo ;;

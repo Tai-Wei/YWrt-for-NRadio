@@ -1,0 +1,5 @@
+#!/bin/sh
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+ywrt_is_ultra || ywrt_is_max || exit 0
+[ "$ACTION" = "ifdown" ] && [ "$INTERFACE" = "wwan" ] || exit 0
+( /usr/sbin/c2000-modem redial >/dev/null 2>&1 & )
