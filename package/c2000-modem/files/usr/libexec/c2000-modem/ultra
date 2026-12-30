@@ -132,6 +132,7 @@ SIM_STYPE=""
 SIM_CUR_OEM=""
 SIM_MODE_OEM=""
 SIM_SRC=""
+SIM_OK_AT=0
 
 CPESEL_RECORD="${CPESEL_RECORD:-/etc/config/cpesel}"
 CPESEL_P1_DEV="${CPESEL_P1_DEV:-/dev/mmcblk0p1}"
@@ -1171,7 +1172,7 @@ cmd_simdo() {
 }
 
 cmd_simauto() {
-	local prev rounds max r s pin hit=0 at skip
+	local prev rounds max r s pin hit=0 at skip slots
 
 	sim_bank_load
 	max="$SIM_MAX"
@@ -1192,8 +1193,9 @@ cmd_simauto() {
 
 	log "自动轮询开始：卡位 1..$max，最多 $rounds 轮，起始卡位 $prev"
 
+	slots="$prev $(seq 1 "$max" | grep -vx "$prev")"
 	for r in $(seq 1 "$rounds"); do
-		for s in $(seq 1 "$max"); do
+		for s in $slots; do
 			if [ -f "$STATEDIR/simauto.stop" ]; then
 				log "收到停止信号，中止轮询"
 				sim_result_write fail "轮询已手动停止" "" "$r" "$rounds" "$(sim_slot_cfg)"
@@ -1208,7 +1210,8 @@ cmd_simauto() {
 
 			skip=0
 			if [ "$r" = "1" ] && [ "$s" = "$prev" ] && \
-				[ "$(sim_gpio_level "$s")" = "$(sim_get_gpio 2>/dev/null)" ]; then
+				[ "$(sim_gpio_level "$s")" = "$(sim_get_gpio 2>/dev/null)" ] && \
+				[ "$(sim_usim_val "$s")" = "$(sim_get_usim 2>/dev/null)" ]; then
 				if [ "$(sim_wait_reg 15)" = "READY" ]; then
 					skip=1
 				fi
@@ -1294,7 +1297,11 @@ sim_auto_maybe() {
 	case "$up" in ''|*[!0-9]*) up=0 ;; esac
 	[ "$up" -ge 120 ] || return 0
 
-	net_probe 30 && return 0
+	if net_probe 30; then
+		SIM_OK_AT="$up"
+		return 0
+	fi
+	[ "$SIM_OK_AT" -gt 0 ] && [ $((up - SIM_OK_AT)) -lt 300 ] && return 0
 
 	local last now cd
 	cd=$(sim_cooldown_cfg)
