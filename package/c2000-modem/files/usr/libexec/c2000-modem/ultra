@@ -807,12 +807,15 @@ refresh_status_light() {
 }
 
 cmd_reconnect() {
-	local netif
+	local netif i
 	netif=$(find_netif) || { echo '{"ok":false,"msg":"modem not found"}'; return 1; }
 	uci set network.wwan.device="$netif"
 	uci commit network
-	ifdown wwan 2>/dev/null
-	sleep 1
+	sim_at_value "AT^NDISDUP=1,0" >/dev/null 2>&1
+	for i in 1 2 3 4 5; do
+		sleep 1
+		[ "$(modem_carrier)" = "1" ] || break
+	done
 	modem_dial "" 3 30 >/dev/null 2>&1
 	ifup wwan 2>/dev/null
 	rm -f "$STATUS"
