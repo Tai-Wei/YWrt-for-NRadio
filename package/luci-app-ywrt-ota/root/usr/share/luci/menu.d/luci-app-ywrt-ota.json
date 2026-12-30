@@ -1,0 +1,13 @@
+{
+	"admin/system/ywrt-ota": {
+		"title": "在线升级",
+		"order": 65,
+		"action": {
+			"type": "view",
+			"path": "ywrt-ota/index"
+		},
+		"depends": {
+			"acl": [ "luci-app-ywrt-ota" ]
+		}
+	}
+}

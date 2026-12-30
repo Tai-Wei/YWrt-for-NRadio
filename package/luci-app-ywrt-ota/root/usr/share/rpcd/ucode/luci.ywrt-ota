@@ -1,0 +1,55 @@
+'use strict';
+
+import { popen } from 'fs';
+
+const CLI = '/usr/sbin/ywrt-ota';
+
+function call_cli(args) {
+	let p = popen(CLI + ' ' + args + ' 2>/dev/null', 'r');
+	if (!p)
+		return { ok: false, error: 'cli_failed', message: '无法执行 ywrt-ota' };
+	let out = p.read('all');
+	let rc = p.close();
+	let v = null;
+	try {
+		v = json(out ?? '');
+	}
+	catch (e) {
+		v = null;
+	}
+	if (type(v) == 'object')
+		return v;
+	return { ok: false, error: 'cli_error', message: '内部错误（rc=' + rc + '）' };
+}
+
+const methods = {
+	status: {
+		call: function() {
+			return call_cli('status');
+		}
+	},
+
+	check: {
+		call: function() {
+			return call_cli('check');
+		}
+	},
+
+	download: {
+		call: function() {
+			system('mkdir -p -m 700 /tmp/ywrt-ota');
+			system('( ' + CLI + ' download </dev/null >/tmp/ywrt-ota/download.log 2>&1 & )');
+			return { ok: true, phase: 'downloading', message: '已开始下载' };
+		}
+	},
+
+	flash: {
+		args: { mode: 'mode' },
+		call: function(req) {
+			let mode = (req.args?.mode == 'keep') ? 'keep' : 'clean';
+			return call_cli('flash ' + mode);
+		}
+	}
+};
+
+return { 'luci.ywrt-ota': methods };

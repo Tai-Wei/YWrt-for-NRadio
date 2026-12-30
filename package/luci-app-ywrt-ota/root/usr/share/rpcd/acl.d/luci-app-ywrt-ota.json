@@ -1,0 +1,18 @@
+{
+	"luci-app-ywrt-ota": {
+		"description": "YWrt online update: check, download, verify and install firmware updates (luci.ywrt-ota)",
+		"read": {
+			"ubus": {
+				"luci.ywrt-ota": [ "status", "check" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.ywrt-ota": [ "download", "flash" ]
+			},
+			"file": {
+				"/usr/sbin/ywrt-ota": [ "exec" ]
+			}
+		}
+	}
+}
