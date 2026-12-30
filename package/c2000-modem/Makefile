@@ -71,6 +71,9 @@ define Package/c2000-modem/install
 	$(INSTALL_CONF) ./files/etc/fw_env.config $(1)/etc/fw_env.config
 	$(INSTALL_DIR) $(1)/etc/config
 	$(INSTALL_CONF) ./files/etc/config/c2000-modem $(1)/etc/config/c2000-modem
+
+	$(INSTALL_DIR) $(1)/usr/share/nftables.d/chain-pre/forward_lan
+	$(INSTALL_DATA) ./files/usr/share/nftables.d/chain-pre/forward_lan/30-c2000-modem.nft $(1)/usr/share/nftables.d/chain-pre/forward_lan/30-c2000-modem.nft
 endef
 
 $(eval $(call BuildPackage,c2000-modem))

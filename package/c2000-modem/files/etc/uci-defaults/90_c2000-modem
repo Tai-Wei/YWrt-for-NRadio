@@ -7,6 +7,7 @@ if ! uci -q get c2000-modem.sms >/dev/null 2>&1; then
 fi
 if ! ywrt_is_ultra && ! ywrt_is_max; then
 	rm -f /etc/fw_env.config
+	rm -f /usr/share/nftables.d/chain-pre/forward_lan/30-c2000-modem.nft
 	exit 0
 fi
 
