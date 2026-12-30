@@ -63,7 +63,7 @@ at_run() {
 			if IFS= read -r -t 1 line <&3; then
 				line=${line%"$CR"}
 				printf '%s\n' "$line"
-				n=$((n + 1))
+				[ -n "$line" ] && n=$((n + 1))
 				case "$line" in
 				OK|ERROR|"+CME ERROR:"*|"+CMS ERROR:"*) break ;;
 				esac
