@@ -427,10 +427,7 @@ sim_at_value() {
 }
 
 modem_apn() {
-	local a
-	a=$(uci -q get c2000-modem.modem.apn 2>/dev/null)
-	[ -n "$a" ] || a=cmnet
-	echo "$a"
+	uci -q get c2000-modem.modem.apn
 }
 
 modem_carrier() {
