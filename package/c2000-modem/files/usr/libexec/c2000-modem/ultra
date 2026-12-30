@@ -680,8 +680,8 @@ refresh_status() {
 			fi
 		fi
 
-		oper=$(at_run "$at" "AT+COPS?" 4 | tr -d '\r' | sed -n 's/.*"\([^"]*\)".*/\1/p' | head -1)
-		reg=$(at_run "$at" "AT+CEREG?" 4 | tr -d '\r' | sed -n 's/^+CEREG: *[0-9]*,\([0-9]*\).*/\1/p' | head -1)
+		oper=$(at_run "$at" "AT+COPS?" 4 | tr -d '\r' | sed -n 's/^+COPS:[^"]*"\([^"]*\)".*/\1/p' | head -1)
+		reg=$(at_run "$at" "AT+CEREG?" 4 | tr -d '\r' | sed -n 's/^+CEREG: *[0-9][0-9]*,\([0-9][0-9]*\).*/\1/p' | head -1)
 		sim=$(at_run "$at" "AT+CPIN?" 4 | tr -d '\r' | sed -n 's/^+CPIN: *//p' | head -1)
 
 		ambr=$(ambr_raw "$at")
@@ -980,7 +980,7 @@ sim_wait_sim() {
 }
 
 sim_reg_stat() {
-	awk -F, '{ s = (NF >= 2) ? $2 : $1; gsub(/[^0-9]/, "", s); if (s != "") print s }'
+	awk -F, '{ s = ($2 ~ /^[0-9][0-9]*$/) ? $2 : $1; gsub(/[^0-9]/, "", s); if (s != "") print s }'
 }
 
 sim_wait_reg() {
@@ -1083,8 +1083,7 @@ cmd_siminfo() {
 			| sed -n 's/.*\^ICCID: *//p' | head -1)
 		pin=$(at_run "$at" "AT+CPIN?" 4 | tr -d '\r' \
 			| sed -n 's/^+CPIN: *//p' | head -1)
-		reg=$(at_run "$at" "AT+CEREG?" 4 | tr -d '\r' \
-			| sed -n 's/^+CEREG: *//p' | head -1)
+		reg=$(at_run "$at" "AT+CEREG?" 4 | tr -d '\r' | sed -n 's/^+CEREG: *\([0-9][0-9]*,[0-9].*\)/\1/p' | head -1)
 	fi
 
 	if res=$(sim_result_read 2>/dev/null); then :; else res=null; fi
