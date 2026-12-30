@@ -787,6 +787,9 @@ cmd_daemon() {
 		if sim_auto_running; then
 			refresh_status_light
 		elif [ $((n % 2)) -eq 0 ]; then
+			if [ "$(sms_enabled)" = "1" ]; then
+				at_run "$(cached_at 2>/dev/null)" "AT+CPMS=\"ME\",\"ME\",\"ME\"" 2 >/dev/null 2>&1
+			fi
 			refresh_status
 			if [ "$reconciled" = "1" ]; then
 				modem_dial "" 3 30
