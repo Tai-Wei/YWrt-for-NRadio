@@ -8,7 +8,7 @@ config sim 'sim'
 	option cooldown '600'
 
 config modem 'modem'
-	option apn 'cmnet'
+	option apn ''
 
 config sms 'sms'
 	option enable '0'

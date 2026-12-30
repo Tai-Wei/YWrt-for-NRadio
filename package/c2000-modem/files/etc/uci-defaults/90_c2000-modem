@@ -11,6 +11,11 @@ if ! ywrt_is_ultra && ! ywrt_is_max; then
 	exit 0
 fi
 
+if [ "$(uci -q get c2000-modem.modem.apn)" = "cmnet" ]; then
+	uci -q delete c2000-modem.modem.apn
+	uci commit c2000-modem
+fi
+
 uci -q get network.wwan >/dev/null || {
 	uci set network.wwan=interface
 	uci set network.wwan.proto='dhcp'
