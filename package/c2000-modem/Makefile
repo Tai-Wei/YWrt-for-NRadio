@@ -64,6 +64,9 @@ define Package/c2000-modem/install
 	$(INSTALL_DIR) $(1)/etc/hotplug.d/net
 	$(INSTALL_BIN) ./files/etc/hotplug.d/net/25-c2000-modem $(1)/etc/hotplug.d/net/25-c2000-modem
 
+	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
+	$(INSTALL_BIN) ./files/etc/hotplug.d/iface/01-c2000-modem $(1)/etc/hotplug.d/iface/01-c2000-modem
+
 	$(INSTALL_DIR) $(1)/etc/uci-defaults
 	$(INSTALL_BIN) ./files/etc/uci-defaults/90_c2000-modem $(1)/etc/uci-defaults/90_c2000-modem
 
