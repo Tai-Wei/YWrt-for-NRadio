@@ -540,7 +540,8 @@ hcsq_fields() {
 }
 
 tenths_str() {
-	printf '%s.%s' "$(( $1 / 10 ))" "$( [ "$1" -lt 0 ] && echo $(( -$1 % 10 )) || echo $(( $1 % 10 )) )"
+	local n=${1#-}
+	printf '%s%s.%s' "${1%"$n"}" "$(( n / 10 ))" "$(( n % 10 ))"
 }
 
 ambr_raw() {
