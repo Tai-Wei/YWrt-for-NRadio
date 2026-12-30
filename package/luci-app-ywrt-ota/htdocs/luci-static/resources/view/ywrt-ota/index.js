@@ -42,6 +42,29 @@ function msgOf(r) {
 	return (r && (r.message || r.error)) || '未知错误';
 }
 
+var BOARD_NAMES = {
+	'hcmt,wt9174': 'NRadio C2000 Pro+',
+	'nradio,c2000pro': 'NRadio C2000 Pro+',
+	'nradio,wt9500': 'NRadio C2000 Ultra',
+	'hcmt,wt9500': 'NRadio C2000 Ultra',
+	'nradio,wt9303': 'NRadio C2000 Max',
+	'hcmt,wt9303': 'NRadio C2000 Max'
+};
+
+function boardName(b) {
+	return BOARD_NAMES[b] || b || '未知';
+}
+
+function verCmp(a, b) {
+	var pa = String(a || '').split('.'), pb = String(b || '').split('.');
+	for (var i = 0; i < Math.max(pa.length, pb.length); i++) {
+		var x = parseInt(pa[i], 10) || 0, y = parseInt(pb[i], 10) || 0;
+		if (x !== y)
+			return x > y ? 1 : -1;
+	}
+	return 0;
+}
+
 function busyPhase(p) {
 	return p == 'downloading' || p == 'verifying' || p == 'flashing';
 }
@@ -87,7 +110,7 @@ return view.extend({
 			infoBox.appendChild(E('table', { 'class': 'table' }, [
 				E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td left', style: 'width:30%' }, '设备型号'),
-					E('td', { 'class': 'td left' }, st.board || '未知')
+					E('td', { 'class': 'td left' }, boardName(st.board))
 				]),
 				E('tr', { 'class': 'tr' }, [
 					E('td', { 'class': 'td left' }, '当前版本'),
@@ -141,7 +164,6 @@ return view.extend({
 						'无法开始升级：' + msgOf(r)));
 				}
 			}).catch(function() {
-
 			});
 		};
 
@@ -187,7 +209,12 @@ return view.extend({
 				return;
 			}
 			if (!chk.update) {
-				checkMsg.textContent = '当前已是最新版本（' + (chk.version || state.st.current || '') + '）。';
+				var curV = state.st.current || chk.current || '';
+				var srcV = chk.version || '';
+				if (srcV && curV && verCmp(curV, srcV) > 0)
+					checkMsg.textContent = '当前版本（' + curV + '）比更新源最新版本（' + srcV + '）新，无需升级。';
+				else
+					checkMsg.textContent = '当前已是最新版本（' + (srcV || curV) + '）。';
 				return;
 			}
 
