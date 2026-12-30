@@ -5,6 +5,10 @@ STATEDIR=/tmp/c2000-modem
 STATUS="$STATEDIR/status.json"
 SIMRES="$STATEDIR/sim_result.json"
 USBIDS="3466:3301 3466:3300 2dee:4d57"
+MODEM_IFINDEX=""
+MODEM_MODEL=""
+MODEM_FW=""
+MODEM_IMEI=""
 
 log() { logger -t c2000-modem "$*" 2>/dev/null; }
 
@@ -617,7 +621,7 @@ cells_json() {
 refresh_status() {
 	local usb netif at model="" csq="" dbm="" bars=0 oper="" reg="" sim="" ip4="" gw="" up=0
 	local mode="" sinr="" rsrq="" hcsq="" vals="" rsrp_idx="" sinr_idx="" rsrq_idx=""
-	local ambr="" cells="" fw="" imei="" slot=""
+	local ambr="" cells="" fw="" imei="" slot="" ifindex=""
 
 	usb=$(usb_devs | head -1)
 	netif=$(cat "$STATEDIR/iface" 2>/dev/null)
@@ -632,14 +636,29 @@ refresh_status() {
 	fi
 
 	at=$(cached_at 2>/dev/null)
+	[ -n "$netif" ] && ifindex=$(cat "/sys/class/net/$netif/ifindex" 2>/dev/null)
 	if [ -n "$at" ]; then
-		model=$(at_run "$at" "AT+CGMM" 3 | tr -d '\r' | grep -viE '^(AT|OK|$|[+^])' | head -1)
-		[ -n "$model" ] || model=$(at_run "$at" "ATI" 3 | tr -d '\r' | grep -viE '^(AT|OK|$|[+^])' | head -1)
+		if [ -n "$ifindex" ] && [ "$ifindex" = "$MODEM_IFINDEX" ]; then
+			model="$MODEM_MODEL"
+			fw="$MODEM_FW"
+			imei="$MODEM_IMEI"
+		else
+			model=$(at_run "$at" "AT+CGMM" 3 | tr -d '\r' | grep -viE '^(AT|OK|$|[+^])' | head -1)
+			case "$model" in ''|ERROR*) ifindex="" ;; esac
+			[ -n "$model" ] || model=$(at_run "$at" "ATI" 3 | tr -d '\r' | grep -viE '^(AT|OK|$|[+^])' | head -1)
 
-		fw=$(at_run "$at" "AT+CGMR" 3 | tr -d '\r' | sed -n 's/^[+^]*CGMR:[[:space:]]*//p' | head -1)
-		[ -n "$fw" ] || fw=$(at_run "$at" "AT+CGMR" 3 | tr -d '\r' | grep -viE '^(AT|OK|ERROR|$|[+^])' | head -1)
-		imei=$(at_run "$at" "AT+CGSN" 3 | tr -d '\r' | sed -n 's/^[+^]*CGSN:[[:space:]]*//p' | grep -E '^[0-9]{14,16}$' | head -1)
-		[ -n "$imei" ] || imei=$(at_run "$at" "AT+CGSN" 3 | tr -d '\r' | grep -E '^[0-9]{14,16}$' | head -1)
+			fw=$(at_run "$at" "AT+CGMR" 3 | tr -d '\r' | sed -n 's/^[+^]*CGMR:[[:space:]]*//p' | head -1)
+			[ -n "$fw" ] || fw=$(at_run "$at" "AT+CGMR" 3 | tr -d '\r' | grep -viE '^(AT|OK|ERROR|$|[+^])' | head -1)
+			imei=$(at_run "$at" "AT+CGSN" 3 | tr -d '\r' | sed -n 's/^[+^]*CGSN:[[:space:]]*//p' | grep -E '^[0-9]{14,16}$' | head -1)
+			[ -n "$imei" ] || imei=$(at_run "$at" "AT+CGSN" 3 | tr -d '\r' | grep -E '^[0-9]{14,16}$' | head -1)
+
+			if [ -n "$ifindex" ] && [ -n "$fw" ] && [ -n "$imei" ]; then
+				MODEM_IFINDEX="$ifindex"
+				MODEM_MODEL="$model"
+				MODEM_FW="$fw"
+				MODEM_IMEI="$imei"
+			fi
+		fi
 
 		csq=$(at_run "$at" "AT+CSQ" 3 | tr -d '\r' | sed -n 's/^+CSQ: *\([0-9]\{1,2\}\)[,[:space:]].*/\1/p' | head -1)
 		if [ -n "$csq" ] && [ "$csq" -ne 99 ] 2>/dev/null; then
