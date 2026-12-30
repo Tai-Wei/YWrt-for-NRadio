@@ -886,7 +886,7 @@ sim_reconcile() {
 		[ -n "$at" ] && [ -c "$at" ] && echo "$at" > "$STATEDIR/at" 2>/dev/null
 		pin=$(sim_wait_sim 60)
 		modem_autodial
-		modem_dial "" 2 180
+		[ "$pin" != "NOSIM" ] && modem_dial "" 2 180
 		rm -f "$STATUS"
 	else
 		log "调平：卡位 $cfg 已就位（force=$force pin=$pin usim=${cur:-空}；@${t0}s 找AT+$((t_at-t0))s 等SIM+$((t_pin-t_at))s 读卡号+$((t_usim-t_pin))s），先不动射频直接拨号"
@@ -896,7 +896,7 @@ sim_reconcile() {
 			sim_apply_slot "$cfg"
 			[ -n "$at" ] && [ -c "$at" ] && echo "$at" > "$STATEDIR/at" 2>/dev/null
 			pin=$(sim_wait_sim 60)
-			modem_dial "" 2 180
+			[ "$pin" != "NOSIM" ] && modem_dial "" 2 180
 		fi
 		rm -f "$STATUS"
 	fi
@@ -985,7 +985,8 @@ sim_wait_sim() {
 		at=$(cached_at 2>/dev/null)
 		if [ -n "$at" ]; then
 			pin=$(at_run "$at" "AT+CPIN?" 4 | tr -d '\r' \
-				| sed -n 's/^+CPIN: *//p' | head -1)
+				| sed -n -e 's/^+CME ERROR: 10$/NOSIM/p' \
+					-e 's/^+CPIN: *//p' | head -1)
 			[ "$pin" = "READY" ] && { echo READY; return 0; }
 		fi
 		sleep 2
