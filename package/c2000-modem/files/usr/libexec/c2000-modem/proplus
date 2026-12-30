@@ -1235,7 +1235,11 @@ cmd_smsswitch() {
 		return 0
 	fi
 	sms_set_enabled "$prev"
-	printf '{"ok":false,"enable":%s,"msg":"模组未确认 AT+CAVIMS=%s（请检查 5G 模组 AT 口后重试）"}\n' "$prev" "$v"
+	if [ "$v" = "1" ]; then
+		printf '{"ok":false,"enable":%s,"msg":"模组未确认已开启短信功能（请检查 5G 模组后重试）"}\n' "$prev"
+	else
+		printf '{"ok":false,"enable":%s,"msg":"模组未确认已关闭短信功能（请检查 5G 模组后重试）"}\n' "$prev"
+	fi
 	return 1
 }
 

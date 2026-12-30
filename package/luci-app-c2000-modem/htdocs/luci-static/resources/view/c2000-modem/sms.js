@@ -505,7 +505,7 @@ return view.extend({
 			if (!en)
 				imsTxt = '未开启';
 			else if (Number(inf.cavims) !== 1)
-				imsTxt = '模组尚未开启 IMS（AT+CAVIMS=0）';
+				imsTxt = '模组尚未开启 IMS';
 			else
 				imsTxt = Number(inf.ims) === 1 ? 'IMS 已注册' : 'IMS 未注册（注册需数秒；部分 SIM 卡不支持 IMS）';
 
@@ -553,7 +553,7 @@ return view.extend({
 					chk, '开启短信功能'
 				]),
 				E('div', { 'class': 'cbi-value-description', 'style': 'margin-top:6px' },
-					'开启后模组才会注册 IMS 来收发短信（AT+CAVIMS=1）；关闭时不注册 IMS，也不收发短信。' +
+					'开启后模组才会注册 IMS 来收发短信；关闭时不注册 IMS，也不收发短信。' +
 					'部分 SIM 卡开启短信后可能导致无法自动注册 5G 网络，请谨慎开启。'),
 				E('div', { 'style': 'margin-top:6px' },
 					'当前状态：' + (en ? '已开启' : '已关闭') + ' · ' + imsTxt +

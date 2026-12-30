@@ -743,7 +743,7 @@ cmd_status() {
 }
 
 cmd_daemon() {
-	local n=0 reconciled=0 gpio_before gpio_want force=0
+	local n=0 reconciled=0 gpio_before gpio_want force=0 sms_init=0
 
 	if [ -s "$STATEDIR/daemon.pid" ]; then
 		local oldpid
@@ -772,6 +772,13 @@ cmd_daemon() {
 				reconciled=1
 				force=0
 				log "调平完成（uptime $(cut -d. -f1 /proc/uptime) s）"
+				if [ "$sms_init" = "0" ]; then
+					sms_init=1
+					if [ "$(sms_enabled)" = "1" ]; then
+						log "短信开关已开，下发短信配置"
+						sms_apply_ims 1 >/dev/null 2>&1 || log "短信配置下发失败"
+					fi
+				fi
 			else
 				sleep 2
 				continue
@@ -1355,12 +1362,16 @@ sms_set_enabled() {
 }
 
 sms_ims_state() {
-	local at out cav=0 cir=0 v
+	local at out v cav=0 cir=0
 
 	at=$(sms_port) || { echo "0 0"; return 0; }
-	out=$(at_run "$at" "AT+CAVIMS?" 2 2>/dev/null | tr -d "\r")
-	v=$(printf '%s\n' "$out" | sed -n 's/^+CAVIMS: *\([0-9]*\).*/\1/p' | tail -n 1)
-	case "$v" in 1) cav=1 ;; esac
+	out=$(at_run "$at" "AT+CEUS?" 2 2>/dev/null | tr -d "\r")
+	v=$(printf '%s\n' "$out" | sed -n 's/^+CEUS: *\([0-9]*\).*/\1/p' | tail -n 1)
+	[ "$v" = "0" ] || { echo "0 0"; return 0; }
+	out=$(at_run "$at" "AT^IMSSWITCH?" 2 2>/dev/null | tr -d "\r")
+	v=$(printf '%s\n' "$out" | sed -n 's/^.IMSSWITCH: *\([0-9],[0-9],[0-9]\).*/\1/p' | tail -n 1)
+	[ "$v" = "1,1,1" ] || { echo "0 0"; return 0; }
+	cav=1
 	out=$(at_run "$at" "AT+CIREG?" 2 2>/dev/null | tr -d "\r")
 	v=$(printf '%s\n' "$out" | sed -n 's/^+CIREG: *[0-9]*, *\([0-9]*\).*/\1/p' | tail -n 1)
 	case "$v" in 1) cir=1 ;; esac
@@ -1368,17 +1379,54 @@ sms_ims_state() {
 }
 
 sms_apply_ims() {
-	local v="$1" at out
+	local v="$1" at out changed=0 ceus tv cav target_ceus ims apn n
 
+	case "$v" in
+	1) target_ceus=0; ims="1,1,1"; apn="ims" ;;
+	*) target_ceus=1; ims="0,0,0"; apn="" ;;
+	esac
 	at=$(sms_port) || return 1
+
+	at_run "$at" "AT+CGDCONT=5,\"IPV4V6\",\"$apn\",\"\",0,0,0,0,1,1,1" 3 >/dev/null 2>&1
+
+	out=$(at_run "$at" "AT+CEUS?" 2 2>/dev/null | tr -d "\r")
+	ceus=$(printf '%s\n' "$out" | sed -n 's/^+CEUS: *\([0-9]*\).*/\1/p' | tail -n 1)
+	if [ "$ceus" != "$target_ceus" ]; then
+		at_run "$at" "AT+CEUS=$target_ceus" 3 >/dev/null 2>&1
+		changed=1
+	fi
+
+	out=$(at_run "$at" "AT^IMSSWITCH?" 2 2>/dev/null | tr -d "\r")
+	cav=$(printf '%s\n' "$out" | sed -n 's/^.IMSSWITCH: *\([0-9],[0-9],[0-9]\).*/\1/p' | tail -n 1)
+	if [ "$cav" != "$ims" ]; then
+		at_run "$at" "AT^IMSSWITCH=$ims" 3 >/dev/null 2>&1
+		changed=1
+	fi
+
+	if [ "$changed" = "1" ]; then
+		at_run "$at" "AT+CFUN=0" 4 >/dev/null 2>&1
+		sleep 4
+		n=0
+		while [ "$n" -lt 10 ]; do
+			out=$(at_run "$at" "AT+CFUN=1" 2 2>/dev/null | tr -d "\r")
+			printf '%s\n' "$out" | grep -q "^OK" && break
+			sleep 1
+			n=$((n + 1))
+		done
+		sleep 3
+	fi
+
 	if [ "$v" = "1" ]; then
 		at_run "$at" "AT+CNMI=2,1,2,2,0" 2 >/dev/null 2>&1
 		at_run "$at" "AT+CMGF=0" 2 >/dev/null 2>&1
 		at_run "$at" "AT+CPMS=\"ME\",\"ME\",\"ME\"" 2 >/dev/null 2>&1
 	fi
-	at_run "$at" "AT+CAVIMS=$v" 3 >/dev/null 2>&1
-	out=$(at_run "$at" "AT+CAVIMS?" 2 2>/dev/null | tr -d "\r")
-	printf '%s\n' "$out" | grep -q "^+CAVIMS: *$v" || return 1
+
+	out=$(at_run "$at" "AT+CEUS?" 2 2>/dev/null | tr -d "\r")
+	ceus=$(printf '%s\n' "$out" | sed -n 's/^+CEUS: *\([0-9]*\).*/\1/p' | tail -n 1)
+	out=$(at_run "$at" "AT^IMSSWITCH?" 2 2>/dev/null | tr -d "\r")
+	cav=$(printf '%s\n' "$out" | sed -n 's/^.IMSSWITCH: *\([0-9],[0-9],[0-9]\).*/\1/p' | tail -n 1)
+	[ "$ceus" = "$target_ceus" ] && [ "$cav" = "$ims" ] || return 1
 	return 0
 }
 
@@ -1478,7 +1526,11 @@ cmd_smsswitch() {
 		return 0
 	fi
 	sms_set_enabled "$prev"
-	printf '{"ok":false,"enable":%s,"msg":"模组未确认 AT+CAVIMS=%s（请检查 5G 模组 AT 口后重试）"}\n' "$prev" "$v"
+	if [ "$v" = "1" ]; then
+		printf '{"ok":false,"enable":%s,"msg":"模组未确认已开启短信功能（请检查 5G 模组后重试）"}\n' "$prev"
+	else
+		printf '{"ok":false,"enable":%s,"msg":"模组未确认已关闭短信功能（请检查 5G 模组后重试）"}\n' "$prev"
+	fi
 	return 1
 }
 

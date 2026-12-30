@@ -531,8 +531,8 @@ return view.extend({
 			'type': 'text',
 			'class': 'cbi-input-text',
 			'style': 'width:70%',
-			'value': 'AT^HCSQ?',
-			'placeholder': 'AT 命令，例如 AT^HCSQ? / ATI / AT+COPS?'
+			'value': 'ATI',
+			'placeholder': 'AT 命令，例如 ATI / AT+COPS? / AT+CSQ'
 		});
 
 		var runAt = function() {
