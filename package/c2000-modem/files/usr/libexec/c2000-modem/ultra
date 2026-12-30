@@ -695,7 +695,10 @@ refresh_status() {
 				is_num "$rsrq_idx" || rsrq_idx=""
 
 				if [ -n "$rsrp_idx" ] && [ "$rsrp_idx" != 255 ]; then
-					dbm=$(( rsrp_idx - 140 ))
+					case "$mode" in
+						LTE|NR) dbm=$(( rsrp_idx - 140 )) ;;
+						*)      dbm=$(( rsrp_idx - 120 )) ;;
+					esac
 					bars=$(dbm_to_bars "$dbm")
 				fi
 				if [ -n "$sinr_idx" ] && [ "$sinr_idx" != 255 ]; then
