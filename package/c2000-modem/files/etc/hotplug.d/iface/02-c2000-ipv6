@@ -1,0 +1,19 @@
+#!/bin/sh
+. /lib/functions/ywrt-board.sh 2>/dev/null || exit 0
+ywrt_is_ultra || ywrt_is_max || exit 0
+[ "$INTERFACE" = "wwan6" ] && [ "$ACTION" = "ifup" -o "$ACTION" = "ifupdate" ] || exit 0
+n=0
+src=fc00::/7
+for a in $(ip -o -6 addr show dev br-lan to 2000::/3 deprecated | awk '{ print $4 }'); do
+	n=$((n + 1))
+	[ "$n" -le 16 ] && src="$src, $a" || ip -6 addr del "$a" dev br-lan
+done
+nft -f - <<EOF
+destroy table ip6 c2000_modem
+table ip6 c2000_modem {
+	chain forward {
+		type filter hook forward priority filter - 1
+		iifname "br-lan" oifname "$DEVICE" ip6 saddr { $src } reject with tcp reset
+	}
+}
+EOF

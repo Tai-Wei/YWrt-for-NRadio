@@ -70,6 +70,9 @@ define Package/c2000-modem/install
 	$(INSTALL_DIR) $(1)/etc/uci-defaults
 	$(INSTALL_BIN) ./files/etc/uci-defaults/90_c2000-modem $(1)/etc/uci-defaults/90_c2000-modem
 
+	$(INSTALL_DIR) $(1)/etc/hotplug.d/iface
+	$(INSTALL_BIN) ./files/etc/hotplug.d/iface/02-c2000-ipv6 $(1)/etc/hotplug.d/iface/02-c2000-ipv6
+
 	$(INSTALL_DIR) $(1)/etc
 	$(INSTALL_CONF) ./files/etc/fw_env.config $(1)/etc/fw_env.config
 	$(INSTALL_DIR) $(1)/etc/config
