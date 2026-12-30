@@ -1,16 +1,5 @@
 #!/bin/sh
 
-if [ -f /etc/shadow ]; then
-	sed -i 's|^root:[^:]*:|root:$1$c2k0$Zj7WQGiYwdNgYmGLiDOJ50:|' /etc/shadow
-fi
-
-[ -f /etc/config/dropbear ] || touch /etc/config/dropbear
-uci -q batch <<-EOF
-	set dropbear.@dropbear[0].PasswordAuth='on'
-	set dropbear.@dropbear[0].RootPasswordAuth='on'
-	set dropbear.@dropbear[0].RootLogin='1'
-	set dropbear.@dropbear[0].Port='22'
-	commit dropbear
-EOF
+sed -i 's|^root::|root:$1$c2k0$Zj7WQGiYwdNgYmGLiDOJ50:|' /etc/shadow
 
 exit 0

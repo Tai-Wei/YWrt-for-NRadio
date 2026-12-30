@@ -1,9 +1,0 @@
-#!/bin/sh
-
-[ -f /etc/config/system ] || touch /etc/config/system
-uci -q get system.@system[0] >/dev/null 2>&1 || uci -q add system system
-
-uci -q set system.@system[0].hostname='YWrt'
-uci -q commit system
-
-exit 0

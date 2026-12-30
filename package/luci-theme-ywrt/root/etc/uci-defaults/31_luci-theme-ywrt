@@ -6,9 +6,11 @@ set_opt() {
 	uci set "luci.$key=$val"
 }
 
-set_opt themes.YWrt /luci-static/ywrt
+if [ ! -d /www/luci-static/vantage ] && ! uci -q get luci.themes.YWrt >/dev/null; then
+	set_opt main.mediaurlbase /luci-static/ywrt
+fi
 
-set_opt main.mediaurlbase /luci-static/ywrt
+set_opt themes.YWrt /luci-static/ywrt
 
 uci commit luci
 
