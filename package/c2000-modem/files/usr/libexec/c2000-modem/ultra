@@ -665,7 +665,11 @@ refresh_status() {
 			fi
 		fi
 
-		csq=$(at_run "$at" "AT+CSQ" 3 | tr -d '\r' | sed -n 's/^+CSQ: *\([0-9]\{1,2\}\)[,[:space:]].*/\1/p' | head -1)
+		hcsq=$(hcsq_fields "$at")
+		case "$hcsq" in
+			'"LTE"'*|'"NR"'*) ;;
+			*) csq=$(at_run "$at" "AT+CSQ" 3 | tr -d '\r' | sed -n 's/^+CSQ: *\([0-9]\{1,2\}\)[,[:space:]].*/\1/p' | head -1) ;;
+		esac
 		if [ -n "$csq" ] && [ "$csq" -ne 99 ] 2>/dev/null; then
 			dbm=$(( -113 + 2 * csq ))
 			bars=$(csq_to_bars "$csq")
@@ -674,7 +678,6 @@ refresh_status() {
 		fi
 
 		if [ -z "$dbm" ]; then
-			hcsq=$(hcsq_fields "$at")
 			[ -n "$C2000_DBG" ] && printf 'DBG hcsq=[%s] at=%s\n' "$hcsq" "$at" >> "$STATEDIR/dbg.log"
 			if [ -n "$hcsq" ]; then
 				mode=$(printf '%s' "$hcsq" | sed -n 's/^"\([^"]*\)".*/\1/p')
