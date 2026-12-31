@@ -469,7 +469,7 @@ return view.extend({
 
 		var doAutoStart = function() {
 			if (!confirm('开始自动轮询？\n\n' +
-				'会从卡位 1 开始逐个尝试：每张卡都要改板级开关、复位模组、等注网、' +
+				'会逐个尝试各卡位：每张卡都要改板级开关、复位模组、等注网、' +
 				'再试能不能上网。期间网络会反复中断，全程可能几分钟。\n\n' +
 				'全部失败会回到开始前的卡位。'))
 				return Promise.resolve();
