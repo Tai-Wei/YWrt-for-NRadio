@@ -744,7 +744,7 @@ cmd_daemon() {
 
 	if [ "$gpio_before" != "$gpio_want" ]; then
 		force=1
-		log "cpe-sel0 $gpio_before → $gpio_want，稍后复位射频重读卡"
+		log "cpe-sel0 $gpio_before → $gpio_want，稍后重读卡"
 	fi
 	[ -f "$STATEDIR/sim_applied" ] || force=1
 
@@ -892,8 +892,9 @@ sim_reconcile() {
 		log "调平：卡位 $cfg 已就位（force=$force pin=$pin usim=${cur:-空}；@${t0}s 找AT+$((t_at-t0))s 等SIM+$((t_pin-t_at))s 读卡号+$((t_usim-t_pin))s），先不动射频直接拨号"
 		modem_autodial
 		if ! modem_dial "$at" 2 180; then
-			log "直接拨不通 → 走完整换卡序列（gpio→SCICHG→HVSST→复位）再拨"
+			log "直接拨不通 → 走完整换卡序列（gpio→SCICHG→HVSST）并复位射频再拨"
 			sim_apply_slot "$cfg"
+			sim_reset_radio "$at"
 			[ -n "$at" ] && [ -c "$at" ] && echo "$at" > "$STATEDIR/at" 2>/dev/null
 			pin=$(sim_wait_sim 60)
 			[ "$pin" != "NOSIM" ] && modem_dial "" 2 180
@@ -971,7 +972,6 @@ sim_apply_slot() {
 	if [ -n "$at" ]; then
 		at_run "$at" "AT^SCICHG=$(sim_scichg "$slot")" 4 >/dev/null
 		sim_hvsst "$at"
-		sim_reset_radio "$at"
 	fi
 
 	rm -f "$STATUS" "$STATEDIR/at"
@@ -1056,7 +1056,7 @@ sim_verify() {
 
 	pin=$(sim_wait_sim 80)
 	if [ -z "$pin" ]; then
-		sim_result_write fail "模组复位后没有重新出现" "" 0 0 "$want"
+		sim_result_write fail "切换后模组没有应答" "" 0 0 "$want"
 		return 1
 	fi
 
@@ -1189,7 +1189,7 @@ cmd_simdo() {
 }
 
 cmd_simauto() {
-	local prev rounds max r s pin hit=0 at skip slots
+	local prev rounds max r s pin hit=0 at skip same slots
 
 	sim_bank_load
 	max="$SIM_MAX"
@@ -1227,18 +1227,19 @@ cmd_simauto() {
 			log "轮询 第 $r 轮 卡位 $s（$(sim_slot_name "$s")）"
 
 			skip=0
+			same=0
 			if [ "$r" = "1" ] && [ "$s" = "$prev" ] && \
 				[ "$(sim_gpio_level "$s")" = "$(sim_get_gpio 2>/dev/null)" ] && \
 				[ "$(sim_usim_val "$s")" = "$(sim_get_usim 2>/dev/null)" ]; then
-				if [ "$(sim_wait_reg 15)" = "READY" ]; then
-					skip=1
-				fi
+				same=1
+				[ "$(sim_wait_reg 15)" = "READY" ] && skip=1
 			fi
 			if [ "$skip" = "1" ]; then
-				log "卡位 $s 就是轮询前的卡位（引脚已对、已注册），跳过射频复位"
+				log "卡位 $s 就是轮询前的卡位（引脚已对、已注册），跳过切卡"
 				rm -f "$STATUS"
 			else
 				sim_apply_slot "$s" || { sleep 3; continue; }
+				[ "$same" = "1" ] && sim_reset_radio "$(cached_at 2>/dev/null)"
 			fi
 
 			pin=$(sim_wait_sim 60)
