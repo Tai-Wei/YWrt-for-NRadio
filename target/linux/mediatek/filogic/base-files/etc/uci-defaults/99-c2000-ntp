@@ -1,5 +1,9 @@
 #!/bin/sh
 
+uci -q get system.@imm_init[0].system_chn > "/dev/null" && exit 0
+
+uci -q get system.@imm_init[0] > "/dev/null" || uci -q add system imm_init > "/dev/null"
+
 uci -q batch <<-EOF
 	delete system.ntp.server
 	add_list system.ntp.server='ntp.ntsc.ac.cn'
@@ -11,6 +15,7 @@ uci -q batch <<-EOF
 	set system.ntp.enabled='1'
 	set system.@system[0].timezone='CST-8'
 	set system.@system[0].zonename='Asia/Shanghai'
+	set system.@imm_init[0].system_chn="1"
 	commit system
 EOF
 
